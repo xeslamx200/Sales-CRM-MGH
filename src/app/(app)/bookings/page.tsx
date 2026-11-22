@@ -8,7 +8,7 @@ import { StatusBadge } from "@/components/app/status-badge";
 import { BookingsTable, DiscBadge, type BookingRow } from "@/components/bookings/bookings-table";
 import { ApproveDiscountDialog, RejectDiscountDialog } from "@/components/bookings/booking-actions";
 import { SectionTabs } from "@/components/bookings/section-tabs";
-import { can, getViewer } from "@/server/auth/viewer";
+import { can, getViewer, isAdminOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { oneOf, str, uuid } from "@/lib/search-params";
 import { formatCurrency, formatDate, formatNumber } from "@/lib/format.ts";
@@ -111,6 +111,8 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
     x.final += Number(r.final_price); x.confirmed += Number(r.confirmed); x.pending += Number(r.pending); x.remaining += Math.max(0, Number(r.remaining) - Number(r.pending));
     totals.set(r.currency, x);
   }
+  // the money totals of all bookings are for the super admin and the company's admins only
+  const showTotals = isAdminOf(viewer, company.id);
   const qs = new URLSearchParams({ company: company.id });
   for (const [k, v] of [["offering", offering], ["group", group], ["status", status], ["currency", currency || null], ["from", from], ["to", to], ["customer", customer || null]] as const) if (v) qs.set(k, v);
   return (
@@ -130,7 +132,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
         { type: "date", name: "from", label: b.filterFrom },
         { type: "date", name: "to", label: b.filterTo },
       ]} />
-      {totals.size > 0 && (
+      {showTotals && totals.size > 0 && (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="currency-totals">
           {[...totals].sort(([x], [y]) => x.localeCompare(y)).map(([cur, x]) => (
             <div key={cur} className="rounded-xl border bg-card p-4 shadow-sm">
@@ -145,7 +147,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
           ))}
         </div>
       )}
-      <p className="text-xs text-muted-foreground">{b.totalsNote} {b.remainingNote}</p>
+      {showTotals && <p className="text-xs text-muted-foreground">{b.totalsNote} {b.remainingNote}</p>}
       <BookingsTable rows={rows} t={t} locale={locale} tz={tz} />
     </>
   );
