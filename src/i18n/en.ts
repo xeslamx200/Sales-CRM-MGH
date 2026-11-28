@@ -727,6 +727,13 @@ export const en: Dictionary = {
     unknownOffering: "Unknown",
   },
   performance: {
+    viewInvoices: "Click to see the invoices",
+    invoicesOf: "Invoices of",
+    invoice: "Invoice",
+    openInvoice: "Open invoice",
+    backToPerformance: "Back to performance",
+    invoicesEmpty: "No payments for this employee in this month.",
+    invoicesNote: "Only the payments credited to this employee, with a payment date inside the month (confirmed and pending).",
     title: "Performance & commission",
     subtitle: "What each employee achieved of the monthly target, and the expected commission",
     month: "Month",

@@ -88,11 +88,13 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
             const next = nextTier(tiers, target, achieved);
             const mine = r.user_id === viewer.id;
             return (
-              <article key={r.user_id} className={cn(card, "flex flex-col gap-3 p-4", mine && rows.length > 1 && "ring-primary/30")} aria-label={r.full_name}>
+              <article key={r.user_id} className={cn(card, "relative flex flex-col gap-3 p-4 transition hover:ring-primary/50", mine && rows.length > 1 && "ring-primary/30")} aria-label={r.full_name}>
                 <header className="flex items-center justify-between gap-2">
-                  <h2 className="min-w-0 truncate font-semibold">{mine && rows.length === 1 ? t.performance.mine : r.full_name}{mine && rows.length > 1 && " ·"}{mine && rows.length > 1 && <span className="ms-1 text-xs font-normal text-muted-foreground">{t.performance.mine}</span>}</h2>
+                  <h2 className="min-w-0 truncate font-semibold">
+                    {/* the whole card opens this person's payments of the month (the link is stretched over it) */}
+                    <Link href={`/performance/${r.user_id}?month=${month.slice(0, 7)}`} className="after:absolute after:inset-0 after:rounded-2xl hover:underline" data-testid="employee-invoices">{mine && rows.length === 1 ? t.performance.mine : r.full_name}{mine && rows.length > 1 && " ·"}{mine && rows.length > 1 && <span className="ms-1 text-xs font-normal text-muted-foreground">{t.performance.mine}</span>}</Link></h2>
                   {canSetTarget(r.user_id) && (
-                    <TargetDialog currency={cur} companyId={company.id} userId={r.user_id} name={r.full_name} month={month} amount={target} customers={r.target_customers == null ? null : Number(r.target_customers)} />
+                    <div className="relative z-10"><TargetDialog currency={cur} companyId={company.id} userId={r.user_id} name={r.full_name} month={month} amount={target} customers={r.target_customers == null ? null : Number(r.target_customers)} /></div>
                   )}
                 </header>
 
@@ -127,6 +129,8 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
                     <p className="ltr-nums text-xl font-semibold text-success">{eg(Number(r.commission_egp))}</p>
                   </div>
                 </div>
+
+                <p className="text-xs font-medium text-primary" aria-hidden="true">{t.performance.viewInvoices}</p>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span>{target == null || tiers.length === 0 ? "" : next ? fmt(t.performance.nextTier, { amount: eg(next.missingEgp), rate: pctText(next.tier.rate) }) : t.performance.topTier}</span>

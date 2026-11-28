@@ -725,6 +725,13 @@ export const ar = {
     unknownOffering: "غير معروفة",
   },
   performance: {
+    viewInvoices: "اضغط لعرض الفواتير ←",
+    invoicesOf: "فواتير",
+    invoice: "الفاتورة",
+    openInvoice: "فتح الفاتورة",
+    backToPerformance: "رجوع للأداء",
+    invoicesEmpty: "لا توجد دفعات لهذا الموظف في هذا الشهر.",
+    invoicesNote: "الدفعات المنسوبة لهذا الموظف فقط، بتاريخ الدفع داخل الشهر (المؤكدة والمعلقة).",
     title: "الأداء والعمولات",
     subtitle: "ما حقّقه كل موظف من هدف الشهر، والعمولة المتوقعة",
     month: "الشهر",
