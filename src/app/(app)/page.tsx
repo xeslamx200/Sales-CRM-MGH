@@ -12,6 +12,10 @@ import { DashboardHeader, WorkshopDashboard } from "@/components/dashboard/works
 import { loadWorkshopDashboard, type DashboardData } from "@/server/dashboard-data";
 import { getCompanyUiSettings } from "@/server/company-settings";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { DailyActivity } from "@/components/dashboard/daily-activity";
+import { str } from "@/lib/search-params";
+import { todayBounds } from "@/server/crm";
 import { canSeeDashboard, getViewer, roleIn } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { reportPeriod } from "@/server/reports";
@@ -31,6 +35,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const tz = company?.timezone ?? viewer.companies[0]?.timezone ?? "UTC";
   const period = reportPeriod(sp, tz);
   const supabase = await createClient();
+  // the day of the activity report: today unless an earlier day was picked
+  const today = todayBounds(tz).date;
+  const asked = str(sp, "day", 10);
+  const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(`${asked}T12:00:00Z`)) && asked <= today ? asked : today;
 
   // First round trip: the figures, the company's display settings and its target currency, together.
   const [kpis, uiSettings, cur] = await Promise.all([
@@ -102,6 +110,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
           description={`${company?.name ?? t.common.allCompanies} · ${scopeHint}`}
           actions={<PeriodPicker preset={period.preset} from={period.from} to={period.to} />}
         />
+      )}
+      {company ? (
+        <Suspense key={day} fallback={<p className="text-sm text-muted-foreground">{t.daily.loading}</p>}>
+          <DailyActivity companyId={company.id} day={day} today={today} tz={tz} t={t} locale={locale} />
+        </Suspense>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t.daily.selectCompany}</p>
       )}
       {company && workshopMode && dash ? (
         <WorkshopDashboard data={dash} t={t} locale={locale} now={dash.now} hidden={uiSettings.hiddenWidgets} />
