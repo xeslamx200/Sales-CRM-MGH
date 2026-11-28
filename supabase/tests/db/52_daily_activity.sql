@@ -55,4 +55,28 @@ select tests.eq((select count(*) from r, jsonb_array_elements(r.j->'timeline') e
 select tests.ok((select (j->'summary'->>'bookings')::int >= 1 from r), 'the company summary counts it');
 select tests.eq((select count(*) from r, jsonb_array_elements(r.j->'staff') s(v) where (s.v->>'uid')::uuid = tests.uid('agent_b')), 0::bigint, 'nobody from another company');
 select tests.eq((select public.report_daily_activity(tests.ref('alpha'), d - 40)->'summary'->>'bookings' from r), '0', 'another day is empty');
+
+-- a new chat is judged by its first message, not by when the row was created
+select tests.logout();
+do $$
+declare a uuid; c uuid; v uuid; d date; tz text; noon timestamptz;
+begin
+  select timezone into tz from public.companies where id = tests.ref('alpha');
+  select r.d into d from r;
+  noon := (d::timestamp + interval '12 hours') at time zone tz;
+  select id into a from public.whatsapp_accounts where default_company_id = tests.ref('alpha') limit 1;
+  if a is null then raise exception 'fixture: no WhatsApp account'; end if;
+  for i in 1..2 loop
+    insert into public.contacts (full_name, phone_e164) values ('Chat ' || i, '+201099900000' || i) returning id into c;
+    insert into public.contact_companies (contact_id, company_id) values (c, tests.ref('alpha'));
+    insert into public.conversations (whatsapp_account_id, company_id, contact_id, customer_wa_id) values (a, tests.ref('alpha'), c, '20109990000' || i) returning id into v;
+    insert into public.messages (conversation_id, direction, message_type, body, status, sent_at, wa_message_id) values (v, 'inbound', 'text', 'hi', 'received', noon, 'day-new-' || i);
+    if i = 2 then
+      insert into public.messages (conversation_id, direction, message_type, body, status, sent_at, wa_message_id) values (v, 'inbound', 'text', 'old', 'received', noon - interval '30 days', 'day-old-2');
+    end if;
+  end loop;
+end $$;
+select tests.login('admin_a');
+select tests.eq((select public.report_daily_activity(tests.ref('alpha'), d)->'summary'->>'new_chats' from r), '1', 'only the chat whose first message is today is new');
+select tests.eq((select public.report_daily_activity(tests.ref('alpha'), d)->'summary'->>'customers_wrote' from r), '2', 'both customers wrote today');
 rollback;

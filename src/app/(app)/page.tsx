@@ -14,6 +14,7 @@ import { getCompanyUiSettings } from "@/server/company-settings";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { DailyActivity } from "@/components/dashboard/daily-activity";
+import { DashboardTabs } from "@/components/dashboard/dashboard-tabs";
 import { str } from "@/lib/search-params";
 import { todayBounds } from "@/server/crm";
 import { canSeeDashboard, getViewer, roleIn } from "@/server/auth/viewer";
@@ -39,6 +40,23 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const today = todayBounds(tz).date;
   const asked = str(sp, "day", 10);
   const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(`${asked}T12:00:00Z`)) && asked <= today ? asked : today;
+
+  // The day's activity is the first view; asking for a period (or the overview tab) shows the figures of that period.
+  const view = str(sp, "view") === "overview" || str(sp, "period") || str(sp, "from") ? "overview" : "day";
+  if (view === "day") {
+    return (
+      <>
+        <PageHeader title={t.nav.dashboard} description={company?.name ?? t.common.allCompanies} actions={<DashboardTabs active="day" t={t} />} />
+        {company ? (
+          <Suspense key={day} fallback={<p className="text-sm text-muted-foreground">{t.daily.loading}</p>}>
+            <DailyActivity companyId={company.id} day={day} today={today} tz={tz} now={new Date().toISOString()} t={t} locale={locale} />
+          </Suspense>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t.daily.selectCompany}</p>
+        )}
+      </>
+    );
+  }
 
   // First round trip: the figures, the company's display settings and its target currency, together.
   const [kpis, uiSettings, cur] = await Promise.all([
@@ -101,6 +119,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
 
   return (
     <>
+      <DashboardTabs active="overview" t={t} />
       {company && workshopMode && dash ? (
         <DashboardHeader name={viewer.fullName || viewer.email} companyName={company.name} tz={tz} t={t} locale={locale} period={period} now={new Date(dash.now)}
           openChats={workload.reduce((n, w) => n + Number(w.open_conversations), 0)} />
@@ -110,13 +129,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
           description={`${company?.name ?? t.common.allCompanies} · ${scopeHint}`}
           actions={<PeriodPicker preset={period.preset} from={period.from} to={period.to} />}
         />
-      )}
-      {company ? (
-        <Suspense key={day} fallback={<p className="text-sm text-muted-foreground">{t.daily.loading}</p>}>
-          <DailyActivity companyId={company.id} day={day} today={today} tz={tz} t={t} locale={locale} />
-        </Suspense>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t.daily.selectCompany}</p>
       )}
       {company && workshopMode && dash ? (
         <WorkshopDashboard data={dash} t={t} locale={locale} now={dash.now} hidden={uiSettings.hiddenWidgets} />
