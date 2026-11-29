@@ -142,6 +142,18 @@ export function canSeeDashboard(viewer: Viewer): boolean {
   return viewer.activeCompany ? isAdminOf(viewer, viewer.activeCompany.id) : isAnyAdmin(viewer);
 }
 
+/**
+ * What of the dashboard the viewer gets: all of it (admins), only the day activity (people chosen for it in daily_report_viewers, for the company
+ * being worked in), or nothing. The database applies the same rule to the report itself.
+ */
+export const dashboardAccess = cache(async (viewer: Viewer): Promise<"all" | "day" | "none"> => {
+  if (canSeeDashboard(viewer)) return "all";
+  if (!viewer.activeCompany) return "none";
+  const supabase = await createClient();
+  const { data } = await supabase.from("daily_report_viewers").select("user_id").eq("company_id", viewer.activeCompany.id).eq("user_id", viewer.id).maybeSingle();
+  return data ? "day" : "none";
+});
+
 export function isAnyManager(viewer: Viewer): boolean {
   return viewer.isSuperAdmin || viewer.companies.some((c) => c.role === "company_admin" || c.role === "sales_manager");
 }

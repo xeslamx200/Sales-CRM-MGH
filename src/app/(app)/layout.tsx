@@ -18,7 +18,7 @@ import { PresenceBeat } from "@/components/shell/presence-beat";
 import { LanguageToggle } from "@/components/shell/language-toggle";
 import { ADMIN_AREAS } from "@/lib/permissions";
 import { inboxNumberEntries } from "@/lib/inbox-numbers.ts";
-import { canAdminAny, canSeeDashboard, getViewer, isAnyAdmin, isAnyManager, rolePagesHidden } from "@/server/auth/viewer";
+import { canAdminAny, dashboardAccess, getViewer, isAnyAdmin, isAnyManager, rolePagesHidden } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 
 // Browser tab: "<company name> CRM" (the company the user is working in), and "<page> · <company name> CRM" on the other pages.
@@ -37,7 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // Everything below runs with the user's session; RLS limits each count.
   // One round trip for everything the shell needs (lists, counters, menu settings, colours).
-  const [notifications, unreadNotifications, unreadInbox, waNumbers, uiSettings, brand] = await Promise.all([
+  const [notifications, unreadNotifications, unreadInbox, waNumbers, uiSettings, brand, dashboard] = await Promise.all([
     supabase.from("notifications")
       .select("id, title, body, entity_type, entity_id, read_at, created_at")
       .eq("user_id", viewer.id).order("created_at", { ascending: false }).limit(20),
@@ -51,6 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       .in("default_company_id", viewer.scopeCompanyIds).neq("status", "disabled").order("created_at"),
     getCompanyUiSettings(supabase, viewer.activeCompany),
     getBranding(supabase, viewer.activeCompany?.id),
+    dashboardAccess(viewer),
   ]);
   const timeZone = viewer.activeCompany?.timezone ?? viewer.companies[0]?.timezone ?? "UTC";
   return (
@@ -62,7 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         access={{ anyAdmin: isAnyAdmin(viewer), anyManager: isAnyManager(viewer), superAdmin: viewer.isSuperAdmin, adminAreas: ADMIN_AREAS.filter((a) => canAdminAny(viewer, a)) }}
         unreadInbox={unreadInbox.count ?? 0}
         inboxNumbers={inboxNumberEntries(waNumbers.data ?? [], unreadInbox.data ?? [])}
-        hiddenHrefs={[...uiSettings.hiddenNav, ...rolePagesHidden(viewer), ...(canSeeDashboard(viewer) ? [] : ["/"])]}
+        hiddenHrefs={[...uiSettings.hiddenNav, ...rolePagesHidden(viewer), ...(dashboard === "none" ? ["/"] : [])]}
         brandLogo={viewer.activeCompany && brand.hasLogo ? { src: logoUrl(viewer.activeCompany.id, brand.version), plate: brand.logoPlate } : brand.logoPlate ? { src: "/mgh-logo.png", plate: true } : null}
       />
       <SidebarInset className="min-w-0">

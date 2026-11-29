@@ -444,6 +444,18 @@ isOneToOne: false
                     "brand_blue"?: string,"brand_gold"?: string,"brand_navy"?: string,"company_id"?: string,"logo_plate"?: boolean,"logo_type"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: []
+                },"daily_report_viewers": {
+                  Row: {
+                    "company_id": string,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: []
                 },"company_ui_settings": {
                   Row: {
                     "company_id": string,"dashboard_mode": string,"hidden_nav": (string)[],"hidden_widgets": (string)[],"updated_at": string,"updated_by": string | null

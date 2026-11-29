@@ -17,7 +17,7 @@ import { DailyActivity } from "@/components/dashboard/daily-activity";
 import { DashboardTabs } from "@/components/dashboard/dashboard-tabs";
 import { str } from "@/lib/search-params";
 import { todayBounds } from "@/server/crm";
-import { canSeeDashboard, getViewer, roleIn } from "@/server/auth/viewer";
+import { dashboardAccess, getViewer, roleIn } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { reportPeriod } from "@/server/reports";
 import { formatNumber } from "@/lib/format.ts";
@@ -28,8 +28,9 @@ import { formatNumber } from "@/lib/format.ts";
  */
 export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const viewer = await getViewer();
-  // Only the super admin and the company's admins see the dashboard; everybody else starts at the inbox.
-  if (!canSeeDashboard(viewer)) redirect("/inbox");
+  // The super admin and the company's admins see the whole dashboard; people chosen for it see the day activity only; everybody else starts at the inbox.
+  const access = await dashboardAccess(viewer);
+  if (access === "none") redirect("/inbox");
   const { t, locale } = viewer;
   const sp = await searchParams;
   const company = viewer.activeCompany;
@@ -42,11 +43,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(`${asked}T12:00:00Z`)) && asked <= today ? asked : today;
 
   // The day's activity is the first view; asking for a period (or the overview tab) shows the figures of that period.
-  const view = str(sp, "view") === "overview" || str(sp, "period") || str(sp, "from") ? "overview" : "day";
+  const view = access === "all" && (str(sp, "view") === "overview" || str(sp, "period") || str(sp, "from")) ? "overview" : "day";
   if (view === "day") {
     return (
       <>
-        <PageHeader title={t.nav.dashboard} description={company?.name ?? t.common.allCompanies} actions={<DashboardTabs active="day" t={t} />} />
+        <PageHeader title={t.nav.dashboard} description={company?.name ?? t.common.allCompanies} actions={access === "all" ? <DashboardTabs active="day" t={t} /> : undefined} />
         {company ? (
           <Suspense key={day} fallback={<p className="text-sm text-muted-foreground">{t.daily.loading}</p>}>
             <DailyActivity companyId={company.id} day={day} today={today} tz={tz} now={new Date().toISOString()} t={t} locale={locale} />
