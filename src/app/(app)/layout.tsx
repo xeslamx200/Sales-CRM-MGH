@@ -17,6 +17,7 @@ import { RemindersWatcher } from "@/components/shell/reminders-watcher";
 import { PresenceBeat } from "@/components/shell/presence-beat";
 import { LanguageToggle } from "@/components/shell/language-toggle";
 import { ADMIN_AREAS } from "@/lib/permissions";
+import { inboxNumberEntries } from "@/lib/inbox-numbers.ts";
 import { canAdminAny, canSeeDashboard, getViewer, isAnyAdmin, isAnyManager, rolePagesHidden } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 
@@ -36,14 +37,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // Everything below runs with the user's session; RLS limits each count.
   // One round trip for everything the shell needs (lists, counters, menu settings, colours).
-  const [notifications, unreadNotifications, unreadInbox, uiSettings, brand] = await Promise.all([
+  const [notifications, unreadNotifications, unreadInbox, waNumbers, uiSettings, brand] = await Promise.all([
     supabase.from("notifications")
       .select("id, title, body, entity_type, entity_id, read_at, created_at")
       .eq("user_id", viewer.id).order("created_at", { ascending: false }).limit(20),
     supabase.from("notifications").select("id", { count: "exact", head: true })
       .eq("user_id", viewer.id).is("read_at", null),
-    supabase.from("conversations").select("id", { count: "exact", head: true })
-      .in("company_id", viewer.scopeCompanyIds).gt("unread_count", 0).eq("is_simulated", false),
+    // one row per unread conversation (the exact total comes with it); the per-number figures count these rows
+    supabase.from("conversations").select("whatsapp_account_id", { count: "exact" })
+      .in("company_id", viewer.scopeCompanyIds).gt("unread_count", 0).eq("is_simulated", false).limit(1000),
+    // the numbers this person may see (RLS), of the companies being shown
+    supabase.from("whatsapp_accounts").select("id, display_name, phone_e164")
+      .in("default_company_id", viewer.scopeCompanyIds).neq("status", "disabled").order("created_at"),
     getCompanyUiSettings(supabase, viewer.activeCompany),
     getBranding(supabase, viewer.activeCompany?.id),
   ]);
@@ -56,6 +61,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <AppSidebar
         access={{ anyAdmin: isAnyAdmin(viewer), anyManager: isAnyManager(viewer), superAdmin: viewer.isSuperAdmin, adminAreas: ADMIN_AREAS.filter((a) => canAdminAny(viewer, a)) }}
         unreadInbox={unreadInbox.count ?? 0}
+        inboxNumbers={inboxNumberEntries(waNumbers.data ?? [], unreadInbox.data ?? [])}
         hiddenHrefs={[...uiSettings.hiddenNav, ...rolePagesHidden(viewer), ...(canSeeDashboard(viewer) ? [] : ["/"])]}
         brandLogo={viewer.activeCompany && brand.hasLogo ? { src: logoUrl(viewer.activeCompany.id, brand.version), plate: brand.logoPlate } : brand.logoPlate ? { src: "/mgh-logo.png", plate: true } : null}
       />

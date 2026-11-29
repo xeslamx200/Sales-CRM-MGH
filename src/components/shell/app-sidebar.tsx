@@ -1,18 +1,44 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { Activity, BarChart3, Building2, CheckSquare, Contact, Copy, LayoutDashboard, MessageCircle, BookOpen, Phone, ScrollText, Target, Users, UsersRound, Trophy, Workflow, CalendarCheck, GraduationCap, SlidersHorizontal } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
-  SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar,
+  SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
 import { useI18n } from "@/components/i18n-provider";
+import type { InboxNumber } from "@/lib/inbox-numbers.ts";
 
 export type NavAccess = { anyAdmin: boolean; anyManager: boolean; superAdmin: boolean; adminAreas: readonly string[] };
 
 type Item = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number };
 
-export function AppSidebar({ access, unreadInbox, hiddenHrefs = [], brandLogo = null }: { access: NavAccess; unreadInbox: number; hiddenHrefs?: readonly string[]; brandLogo?: { src: string; plate: boolean } | null }) {
+/** The WhatsApp numbers under the inbox entry: each opens the inbox filtered to that number. */
+function InboxNumbers({ numbers, onChoose }: { numbers: readonly InboxNumber[]; onChoose: () => void }) {
+  const pathname = usePathname();
+  const chosen = useSearchParams().get("number");
+  return (
+    <SidebarMenuSub data-testid="inbox-numbers">
+      {numbers.map((n) => (
+        <SidebarMenuSubItem key={n.id}>
+          <SidebarMenuSubButton asChild isActive={pathname === "/inbox" && chosen === n.id}
+            className="h-auto rounded-lg py-1.5 text-sidebar-foreground/80 hover:bg-white/8 hover:text-white data-active:bg-white/10 data-active:text-white data-active:ring-1 data-active:ring-sidebar-primary/60">
+            <Link href={`/inbox?number=${n.id}`} onClick={onChoose} title={`${n.name} · ${n.phone}`}>
+              <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                <span className="truncate"><bdi>{n.name}</bdi></span>
+                <span className="truncate text-[11px] tabular-nums opacity-70"><bdi dir="ltr">{n.phone}</bdi></span>
+              </span>
+              {n.unread > 0 && <span className="ms-auto shrink-0 rounded-full bg-white/12 px-1.5 text-xs font-medium tabular-nums">{n.unread}</span>}
+            </Link>
+          </SidebarMenuSubButton>
+        </SidebarMenuSubItem>
+      ))}
+    </SidebarMenuSub>
+  );
+}
+
+export function AppSidebar({ access, unreadInbox, inboxNumbers = [], hiddenHrefs = [], brandLogo = null }: { access: NavAccess; unreadInbox: number; inboxNumbers?: readonly InboxNumber[]; hiddenHrefs?: readonly string[]; brandLogo?: { src: string; plate: boolean } | null }) {
   const { t, dir } = useI18n();
   const pathname = usePathname();
   const isActive = (href: string) => {
@@ -69,6 +95,7 @@ export function AppSidebar({ access, unreadInbox, hiddenHrefs = [], brandLogo = 
                   </Link>
                 </SidebarMenuButton>
                 {item.badge ? <SidebarMenuBadge><span className="ltr-nums">{item.badge}</span></SidebarMenuBadge> : null}
+                {item.href === "/inbox" && inboxNumbers.length > 0 && <Suspense><InboxNumbers numbers={inboxNumbers} onChoose={closeMobile} /></Suspense>}
               </SidebarMenuItem>
             ))}
           </SidebarMenu>
