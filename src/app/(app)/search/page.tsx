@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { phoneAwareQuery } from "@/lib/phone-search.ts";
 import { Contact, SearchX, Target } from "lucide-react";
 import { PageHeader, Section } from "@/components/app/page-header";
 import { EmptyState } from "@/components/app/states";
@@ -16,7 +17,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const supabase = await createClient();
   // RLS-safe: the RPC runs as the user (security invoker).
   const { data, error } = q.length >= 2
-    ? await supabase.rpc("global_search", { p_query: q, p_company_ids: viewer.scopeCompanyIds, p_limit: 20 })
+    ? await supabase.rpc("global_search", { p_query: phoneAwareQuery(q), p_company_ids: viewer.scopeCompanyIds, p_limit: 20 })
     : { data: [], error: null };
   if (error) throw error;
   const rows = data ?? [];

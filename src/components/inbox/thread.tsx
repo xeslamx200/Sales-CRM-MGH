@@ -44,6 +44,8 @@ type Conversation = {
   simulated: boolean; sandbox: boolean; lastInboundAt: string | null; companyName: string | null;
   /** The conversation has no customer phone (BSUID only): nothing can be sent to it. */
   bsuidOnly: boolean;
+  /** Set when the company number is also used in the WhatsApp Business app: where to continue once the 24-hour window is closed. */
+  phoneApp: { link: string | null; numberPhone: string | null } | null;
 };
 
 const UNASSIGN = "__none__";
@@ -298,6 +300,19 @@ export function ConversationThread({
                 <Lock />
                 <AlertDescription>{composerBlocked}</AlertDescription>
               </Alert>
+            ) : !windowOpen && c.phoneApp?.link ? (
+              <div className="flex flex-col items-start gap-2">
+                <p className="text-xs text-muted-foreground">{t.inbox.windowClosedPhoneApp}</p>
+                <Button asChild className="rounded-full">
+                  <a href={c.phoneApp.link} target="_blank" rel="noopener noreferrer" data-testid="open-in-whatsapp">
+                    <Smartphone />{t.inbox.sendFromWhatsapp}
+                  </a>
+                </Button>
+                <p className="text-[11px] text-muted-foreground">
+                  {fmt(t.inbox.sendFromWhatsappHint, { number: c.number })}
+                  {c.phoneApp.numberPhone && <> <span className="ltr-nums">{c.phoneApp.numberPhone}</span></>}
+                </p>
+              </div>
             ) : !windowOpen ? (
               <div className="flex flex-col gap-2">
                 <p className="text-xs text-muted-foreground">{t.inbox.windowClosed}</p>

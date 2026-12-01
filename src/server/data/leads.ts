@@ -1,6 +1,7 @@
 import "server-only";
 import type { ServerClient } from "@/server/supabase/server";
 import { filterText } from "@/lib/search-params";
+import { phoneNeedle } from "@/lib/phone-search.ts";
 import type { Enums } from "@/types/database";
 
 export const PAGE_SIZE = 25;
@@ -52,9 +53,9 @@ export function leadsQuery(supabase: ServerClient, f: LeadFilters, contactIds: s
 export async function matchingContactIds(supabase: ServerClient, text: string): Promise<string[]> {
   const t = filterText(text);
   if (t.length < 2) return [];
-  const digits = t.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/\D/g, "");
+  const digits = phoneNeedle(t);   // typed as dialled (05…, 00971…) still finds the stored +E.164 number
   const ors = [`full_name.ilike.*${t}*`];
-  if (digits.length >= 4) ors.push(`phone_e164.like.*${digits}*`);
+  if (digits) ors.push(`phone_e164.like.*${digits}*`);
   const { data } = await supabase.from("contacts").select("id").or(ors.join(",")).is("merged_into_id", null).limit(200);
   return (data ?? []).map((c) => c.id);
 }

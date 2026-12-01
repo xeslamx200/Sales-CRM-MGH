@@ -15,11 +15,12 @@ import { matchingContactIds } from "@/server/data/leads";
 import { isWithinHours } from "@/server/crm";
 import { listMembers, peopleOptions } from "@/server/data/members";
 import { oneOf, page as pageParam, str, uuid } from "@/lib/search-params";
+import { whatsappChatLink } from "@/lib/phone-search.ts";
 import { formatDateTime } from "@/lib/format.ts";
 import { Constants, type Enums } from "@/types/database";
 import { cn } from "@/lib/utils";
 
-const LIST = "id, company_id, whatsapp_account_id, status, owner_id, last_message_at, last_inbound_at, unread_count, is_simulated, is_sandbox, customer_wa_id, customer_bsuid, contact:contacts!conversations_contact_id_fkey(id, full_name, phone_e164), account:whatsapp_accounts!conversations_whatsapp_account_id_fkey(id, display_name, provider), owner:profiles!conversations_owner_id_fkey(full_name)";
+const LIST = "id, company_id, whatsapp_account_id, status, owner_id, last_message_at, last_inbound_at, unread_count, is_simulated, is_sandbox, customer_wa_id, customer_bsuid, contact:contacts!conversations_contact_id_fkey(id, full_name, phone_e164), account:whatsapp_accounts!conversations_whatsapp_account_id_fkey(id, display_name, provider, phone_e164, connection_mode), owner:profiles!conversations_owner_id_fkey(full_name)";
 
 export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
   const viewer = await getViewer();
@@ -27,14 +28,15 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
   const sp = await searchParams;
   const supabase = await createClient();
   const selectedId = uuid(sp, "c");
-  const status = oneOf(sp, "status", [...Constants.public.Enums.conversation_status, "all"] as const) ?? "active";
+  const q = str(sp, "q");
+  // a search looks in every conversation (closed ones too) unless a status was chosen
+  const status = oneOf(sp, "status", [...Constants.public.Enums.conversation_status, "all"] as const) ?? (q ? "all" : "active");
   const assignedParam = str(sp, "assigned");
   const assigned = assignedParam === "mine" || assignedParam === "unassigned" ? assignedParam : null;
   const employee = uuid(sp, "assigned");   // a specific employee
   const interest = oneOf(sp, "interest", Constants.public.Enums.lead_interest);
   const offeringFilter = uuid(sp, "offering");
   const account = uuid(sp, "number");
-  const q = str(sp, "q");
   const INBOX_PAGE = 100;   // conversations per page: a company can have thousands (imported history), so the list is paged
   const pageNo = pageParam(sp);
   const olderLink = (n: number) => {
@@ -142,6 +144,10 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
             number: conv.account?.display_name ?? "", unread: conv.unread_count, simulated: conv.is_simulated, sandbox: conv.is_sandbox,
             lastInboundAt: conv.last_inbound_at, bsuidOnly: !conv.customer_wa_id && !(conv.customer_bsuid && conv.account?.provider === "kapso" && !conv.is_sandbox),
             companyName: viewer.companies.length > 1 ? companyNames.get(conv.company_id) ?? null : null,
+            // coexistence: the number is also in the WhatsApp Business app, which has no 24-hour window and echoes back here
+            phoneApp: conv.account?.provider === "kapso" && conv.account.connection_mode === "coexistence" && !conv.is_sandbox
+              ? { link: whatsappChatLink(conv.customer_wa_id ?? conv.contact?.phone_e164), numberPhone: conv.account.phone_e164 }
+              : null,
           }}
           messages={(msgs.data ?? []).reverse().map((m): ThreadMessage => ({
             id: m.id, direction: m.direction, body: m.body, type: m.message_type, status: m.status,
