@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useTransition } from "react";
+import { useEffect, useMemo, useTransition } from "react";
 import { toast } from "sonner";
 import { Archive, ArchiveRestore, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -168,6 +168,9 @@ function TaskForm({
     onSuccess: onDone,
   });
   const current = form.watch("companyId");
+  // Only an admin may give a task to somebody else: the page passes an empty list for everyone else and the field disappears (the task is then their own)
+  const canAssign = (assignees[current] ?? []).length > 0;
+  useEffect(() => { if (!canAssign) form.setValue("assignedTo", null); }, [canAssign, form]);
   return (
     <form onSubmit={submit} noValidate>
       <FieldGroup>
@@ -178,8 +181,10 @@ function TaskForm({
           <TextField control={form.control} name="dueAt" type="datetime-local" label={t.records.dueAt} dir="ltr" />
           <SelectField control={form.control} name="priority" label={t.leads.priority}
             options={E.priority_level.map((p) => ({ value: p, label: t.enums.priority[p] }))} />
-          <SelectField control={form.control} name="assignedTo" label={t.records.assignee} options={assignees[current] ?? []}
-            emptyLabel={t.common.unassigned} className="sm:col-span-2" />
+          {canAssign && (
+            <SelectField control={form.control} name="assignedTo" label={t.records.assignee} options={assignees[current] ?? []}
+              emptyLabel={t.common.unassigned} className="sm:col-span-2" />
+          )}
         </div>
         <TextareaField control={form.control} name="description" label={t.common.description} rows={2} />
         <DialogFooter><SubmitButton pending={pending}>{t.common.save}</SubmitButton></DialogFooter>

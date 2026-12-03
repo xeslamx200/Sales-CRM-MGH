@@ -2,8 +2,8 @@
 import type { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/server/supabase/server";
-import { runAction, check, type ActionResult } from "@/server/action";
-import { getViewer } from "@/server/auth/viewer";
+import { runAction, check, AppError, type ActionResult } from "@/server/action";
+import { getViewer, isAdminOf, type Viewer } from "@/server/auth/viewer";
 import { companyTz, localToUtc, recordCompany } from "@/server/crm";
 import {
   activitySchema, taskCompleteSchema, taskCreateSchema, taskReassignSchema, taskStatusSchema,
@@ -34,10 +34,16 @@ export async function logActivity(input: z.input<typeof activitySchema>): Promis
   });
 }
 
+/** A task can be given to somebody else only by an admin of that company (super admin included); everyone else's tasks are their own. */
+function requireAdminToAssignOthers(viewer: Viewer, companyId: string, assignedTo: string | null | undefined) {
+  if (assignedTo && assignedTo !== viewer.id && !isAdminOf(viewer, companyId)) throw new AppError("auth.forbidden");
+}
+
 export async function createTask(input: z.input<typeof taskCreateSchema>): Promise<ActionResult<null>> {
   return runAction(taskCreateSchema, input, async (d) => {
     const viewer = await getViewer();
     const supabase = await createClient();
+    requireAdminToAssignOthers(viewer, d.companyId, d.assignedTo);
     const row = {
       company_id: d.companyId, title: d.title, description: d.description,
       due_at: localToUtc(d.dueAt, companyTz(viewer, d.companyId)),
@@ -76,6 +82,7 @@ export async function reassignTask(input: z.input<typeof taskReassignSchema>): P
     const viewer = await getViewer();
     const supabase = await createClient();
     const companyId = await recordCompany(supabase, "tasks", id);
+    requireAdminToAssignOthers(viewer, companyId, assignedTo);
     const t = check(await supabase.from("tasks").update({
       assigned_to: assignedTo, due_at: localToUtc(dueAt, companyTz(viewer, companyId)),
     }).eq("id", id).select("lead_id, contact_id").single());

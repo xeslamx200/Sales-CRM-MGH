@@ -7,7 +7,7 @@ import { FilterBar } from "@/components/app/filter-bar";
 import { StatusBadge, toneFor } from "@/components/app/status-badge";
 import { TaskDialog } from "@/components/crm/record-actions";
 import { TaskRowActions } from "@/components/crm/task-row-actions";
-import { getViewer, isAnyManager } from "@/server/auth/viewer";
+import { getViewer, isAdminOf, isAnyManager } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { listMembers, peopleOptions } from "@/server/data/members";
 import { PAGE_SIZE } from "@/server/data/leads";
@@ -68,7 +68,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
           <TaskDialog
             companyId={viewer.activeCompany?.id ?? scopeCompanies[0].id}
             companies={scopeCompanies.map((c) => ({ value: c.id, label: c.name }))}
-            assignees={Object.fromEntries(scopeCompanies.map((c) => [c.id, peopleOptions(members, c.id)]))}
+            assignees={Object.fromEntries(scopeCompanies.map((c) => [c.id, isAdminOf(viewer, c.id) ? peopleOptions(members, c.id) : []]))}
             defaultAssignee={viewer.id}
             trigger={<Button><Plus />{t.records.newTask}</Button>}
           />

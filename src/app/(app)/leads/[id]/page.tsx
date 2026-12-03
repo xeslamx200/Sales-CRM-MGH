@@ -9,7 +9,7 @@ import { Timeline } from "@/components/crm/timeline";
 import {
   ActivityDialog, ArchiveButton, AssignDialog, CompleteTaskButton, LeadEditDialog, LeadStatusSelect, TaskDialog,
 } from "@/components/crm/record-actions";
-import { getViewer } from "@/server/auth/viewer";
+import { getViewer, isAdminOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { leadTimeline } from "@/server/data/timeline";
 import { listMembers, peopleOptions } from "@/server/data/members";
@@ -65,7 +65,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
               trigger={<Button variant="outline" size="sm"><NotebookPen />{t.records.logActivity}</Button>} />
             <ReminderDialog companyId={lead.company_id} leadId={lead.id} contactId={lead.contact_id} name={lead.title} />
             <TaskDialog companyId={lead.company_id} leadId={lead.id} contactId={lead.contact_id}
-              assignees={{ [lead.company_id]: people }} defaultAssignee={lead.owner_id ?? viewer.id}
+              assignees={{ [lead.company_id]: isAdminOf(viewer, lead.company_id) ? people : [] }} defaultAssignee={isAdminOf(viewer, lead.company_id) ? (lead.owner_id ?? viewer.id) : viewer.id}
               trigger={<Button variant="outline" size="sm"><CalendarPlus />{t.records.newTask}</Button>} />
           </>
         )}

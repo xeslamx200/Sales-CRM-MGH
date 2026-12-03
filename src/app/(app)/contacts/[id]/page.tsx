@@ -8,7 +8,7 @@ import { DetailList, PageHeader, Section } from "@/components/app/page-header";
 import { StatusBadge, toneFor } from "@/components/app/status-badge";
 import { ContactCompanyDialog, ContactEditDialog } from "@/components/crm/contact-forms";
 import { ActivityDialog, TaskDialog } from "@/components/crm/record-actions";
-import { getViewer, isManagerOf } from "@/server/auth/viewer";
+import { getViewer, isAdminOf, isManagerOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { listMembers, peopleOptions } from "@/server/data/members";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format.ts";
@@ -58,7 +58,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
               trigger={<Button variant="outline" size="sm"><NotebookPen />{t.records.logActivity}</Button>} />
             <ReminderDialog companyId={firstCompany} contactId={contact.id} name={contact.full_name} />
             <TaskDialog companyId={firstCompany} contactId={contact.id}
-              assignees={Object.fromEntries(companyIds.map((cid) => [cid, peopleOptions(members, cid)]))} defaultAssignee={viewer.id}
+              assignees={Object.fromEntries(companyIds.map((cid) => [cid, isAdminOf(viewer, cid) ? peopleOptions(members, cid) : []]))} defaultAssignee={viewer.id}
               trigger={<Button variant="outline" size="sm"><CalendarPlus />{t.records.newTask}</Button>} />
           </>
         )}
