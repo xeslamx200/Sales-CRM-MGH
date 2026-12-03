@@ -3,7 +3,8 @@ import { useEffect } from "react";
 import { KeyRound, Pencil, UserMinus, UserPlus, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { FieldGroup } from "@/components/ui/field";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DialogFooter } from "@/components/ui/dialog";
 import { CheckboxField, FormError, SelectField, SubmitButton, TextField, type Option } from "@/components/form/fields";
 import { useActionForm } from "@/components/form/use-action-form";
@@ -204,22 +205,38 @@ function PasswordForm({ companyId, person, onDone }: { companyId: string; person
 }
 
 /**
- * Built-in role plus (optionally) a custom role of the company. A custom role sits on one built-in role: choosing it sets the role field to that base
- * role (the database does the same), so the two can never disagree.
+ * ONE role list: the built-in roles and the company's custom roles together. A custom role sits on one built-in role: choosing it also sets the
+ * (hidden) `role` field to that base role (the database does the same), so the two can never disagree. The form still sends role + customRoleId.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function RoleFields({ form, roles, customRoles, disabled }: { form: any; roles: Option[]; customRoles: CustomRoleOption[]; disabled?: boolean }) {
   const { t } = useI18n();
   const custom = (form.watch("customRoleId") as string | null) || "";
+  const role = form.watch("role") as string;
   const base = customRoles.find((r) => r.id === custom)?.base;
   useEffect(() => { if (base) form.setValue("role", base, { shouldValidate: true }); }, [base, form]);
+  const value = base ? `c:${custom}` : `b:${role}`;
+  const choose = (v: string) => {
+    if (v.startsWith("c:")) {
+      const picked = customRoles.find((r) => r.id === v.slice(2));
+      if (!picked) return;
+      form.setValue("customRoleId", picked.id, { shouldDirty: true });
+      form.setValue("role", picked.base, { shouldDirty: true, shouldValidate: true });
+    } else {
+      form.setValue("customRoleId", null, { shouldDirty: true });
+      form.setValue("role", v.slice(2), { shouldDirty: true, shouldValidate: true });
+    }
+  };
   return (
-    <>
-      <SelectField control={form.control} name="role" label={t.common.role} options={roles} disabled={disabled || Boolean(base)} />
-      {customRoles.length > 0 && (
-        <SelectField control={form.control} name="customRoleId" label={t.roles.customRole} description={t.roles.customRoleHint} disabled={disabled}
-          options={[{ value: "", label: t.roles.noCustomRole }, ...customRoles.map((r) => ({ value: r.id, label: `${r.name} (${t.enums.role[r.base]})` }))]} />
-      )}
-    </>
+    <Field>
+      <FieldLabel htmlFor="role-choice">{t.common.role}</FieldLabel>
+      <Select disabled={disabled} value={value} onValueChange={choose}>
+        <SelectTrigger id="role-choice" className="w-full" data-testid="role-choice"><SelectValue placeholder={t.common.selectPlaceholder} /></SelectTrigger>
+        <SelectContent>
+          {roles.map((o) => <SelectItem key={`b:${o.value}`} value={`b:${o.value}`}>{o.label}</SelectItem>)}
+          {customRoles.map((r) => <SelectItem key={`c:${r.id}`} value={`c:${r.id}`}>{`${r.name} (${t.enums.role[r.base]})`}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </Field>
   );
 }
