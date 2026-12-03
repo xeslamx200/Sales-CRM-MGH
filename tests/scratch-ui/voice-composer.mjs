@@ -23,7 +23,7 @@ await page.waitForTimeout(1500);
 const base = calls.length;   // other server actions (marking the chat read, live updates) are not the recorder
 await page.getByTestId("voice-start").click();
 await page.getByTestId("voice-recording").waitFor({ timeout: 10000 });
-check("recording: the bar shows with timer, bin and send; the text box is hidden", (await page.getByTestId("voice-cancel").count()) === 1 && (await page.getByTestId("voice-send").count()) === 1 && !(await page.locator("form textarea").first().isVisible()));
+check("recording: the bar shows with timer, bin and stop; the text box is hidden", (await page.getByTestId("voice-cancel").count()) === 1 && (await page.getByTestId("voice-stop").count()) === 1 && !(await page.locator("form textarea").first().isVisible()));
 await page.waitForTimeout(2300);
 const t = (await page.getByRole("timer").innerText()).trim();
 check("the timer runs", /^0:0[2-9]$/.test(t), t);
@@ -33,9 +33,20 @@ check("the bin throws the recording away: nothing was sent", (await page.getByTe
 
 await page.getByTestId("voice-start").click(); await page.getByTestId("voice-recording").waitFor();
 await page.waitForTimeout(1500);
-await page.getByTestId("voice-send").click();
+await page.getByTestId("voice-stop").click();
+await page.getByTestId("voice-review").waitFor({ timeout: 10000 });
+const afterStop = calls.length;
+await page.waitForTimeout(1500);
+check("stop: the recording is only reviewed, nothing is sent", (await page.getByTestId("voice-confirm-send").count()) === 1 && (await page.locator("audio").count()) === 1 && calls.length === afterStop, `${calls.length - base} server calls`);
+await page.screenshot({ path: "tests/scratch-ui/out/voice-review.png" });
+await page.getByTestId("voice-discard").click();
+check("discard from review: nothing was sent and the microphone is back", (await page.getByTestId("voice-review").count()) === 0 && (await page.getByTestId("voice-start").count()) === 1 && calls.length === afterStop);
+await page.getByTestId("voice-start").click(); await page.getByTestId("voice-recording").waitFor();
+await page.waitForTimeout(1500);
+await page.getByTestId("voice-stop").click(); await page.getByTestId("voice-review").waitFor();
+await page.getByTestId("voice-confirm-send").click();
 await page.waitForTimeout(4000);
-check("send: the file was prepared for upload (server action called) and the composer is back", calls.length > base && (await page.getByTestId("voice-start").count()) === 1, `${calls.length} server calls`);
+check("confirm: the file was prepared for upload (server action called)", calls.length > afterStop, `${calls.length} server calls`);
 const mobile = await ctx.newPage(); await mobile.setViewportSize({ width: 390, height: 800 });
 await mobile.goto(`${APP}/inbox?c=${CONV}`); await mobile.waitForLoadState("networkidle").catch(() => undefined);
 await mobile.getByTestId("voice-start").click(); await mobile.getByTestId("voice-recording").waitFor();

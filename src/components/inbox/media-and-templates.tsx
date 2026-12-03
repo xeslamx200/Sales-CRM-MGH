@@ -1,10 +1,13 @@
 "use client";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { FileText, Loader2, Paperclip, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { fmt } from "@/i18n";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useI18n } from "@/components/i18n-provider";
 import { createBrowserSupabase } from "@/client/supabase";
@@ -99,16 +102,43 @@ export function MessageMedia({ messageId, media }: { messageId: string; media: M
   );
 }
 
-/** Pick a file → signed upload straight to private Storage → send with the typed text as caption. */
+const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+/**
+ * Pick a file → a confirmation window shows it (picture preview, or name and size) with the customer and the company number it will go from
+ * → only after "Send" it is uploaded straight to private Storage and sent, with the text of the window as caption. Cancelling uploads nothing.
+ */
 export function AttachButton({
-  conversationId, caption, disabled, onSent,
-}: { conversationId: string; caption: string; disabled: boolean; onSent: () => void }) {
+  conversationId, caption, disabled, onSent, recipient, fromNumber,
+}: { conversationId: string; caption: string; disabled: boolean; onSent: () => void; recipient: string; fromNumber: string }) {
   const { t } = useI18n();
   const input = useRef<HTMLInputElement>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [staged, setStaged] = useState<{ file: File; url: string | null } | null>(null);
+  const [text, setText] = useState("");
   const [pending, start] = useTransition();
-  const upload = (picked: File) =>
-    start(async () => {
+
+  // the preview URL of a picture is released when the window closes
+  useEffect(() => {
+    const url = staged?.url;
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [staged]);
+
+  const pick = async (picked: File) => {
+    setPreparing(true);
+    try {
       const file = await prepareFile(picked);
+      setStaged({ file, url: file.type.startsWith("image/") ? URL.createObjectURL(file) : null });
+      setText(caption);
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const send = () => {
+    if (!staged) return;
+    const { file } = staged;
+    start(async () => {
       const prep = await prepareMediaUpload({ conversationId, filename: file.name, mimeType: file.type, size: file.size });
       if (!prep.ok) {
         toast.error(prep.error);
@@ -122,20 +152,56 @@ export function AttachButton({
       }
       const res = await sendMedia({
         conversationId, path: prep.data.path, mimeType: file.type, filename: file.name,
-        caption: caption.trim() || null, clientRequestId: crypto.randomUUID(),
+        caption: text.trim() || null, clientRequestId: crypto.randomUUID(),
       });
-      if (!res.ok) toast.error(res.error);
-      else if (res.data.status === "failed") toast.error(t.inbox.sendFailed);
+      if (!res.ok) {
+        toast.error(res.error);   // the window stays open: nothing was sent, the person can try again or cancel
+        return;
+      }
+      setStaged(null);
+      if (res.data.status === "failed") toast.error(t.inbox.sendFailed);
       else onSent();
     });
+  };
+
   return (
     <>
-      <input ref={input} type="file" accept={ACCEPT.join(",")} className="sr-only" aria-label={t.inbox.attach}
-        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload(f); }} />
-      <Button type="button" variant="ghost" size="icon" disabled={disabled || pending} aria-label={t.inbox.attach}
+      <input ref={input} type="file" accept={ACCEPT.join(",")} className="sr-only" aria-label={t.inbox.attach} data-testid="attach-input"
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+      <Button type="button" variant="ghost" size="icon" disabled={disabled || preparing || pending} aria-label={t.inbox.attach}
         onClick={() => input.current?.click()}>
-        {pending ? <Loader2 className="animate-spin" /> : <Paperclip />}
+        {preparing ? <Loader2 className="animate-spin" /> : <Paperclip />}
       </Button>
+      <Dialog open={staged !== null} onOpenChange={(open) => { if (!open && !pending) setStaged(null); }}>
+        <DialogContent data-testid="attach-confirm" showCloseButton={!pending}>
+          <DialogHeader>
+            <DialogTitle>{t.inbox.confirmSendTitle}</DialogTitle>
+            <DialogDescription>{fmt(t.inbox.confirmSendTo, { name: recipient, number: fromNumber })}</DialogDescription>
+          </DialogHeader>
+          {staged && (staged.url ? (
+            // eslint-disable-next-line @next/next/no-img-element -- local preview of the picked file (blob URL)
+            <img src={staged.url} alt={staged.file.name} className="max-h-72 w-full rounded-lg border bg-muted object-contain" data-testid="attach-preview" />
+          ) : (
+            <div className="flex items-center gap-3 rounded-lg border bg-muted/50 px-3 py-3" data-testid="attach-preview">
+              <FileText className="size-8 shrink-0 text-primary" />
+              <div className="min-w-0">
+                <p className="truncate font-medium" dir="auto">{staged.file.name}</p>
+                <p className="text-xs text-muted-foreground">{fileSize(staged.file.size)}</p>
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="attach-caption">{t.inbox.confirmCaption}</Label>
+            <Textarea id="attach-caption" value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={1024} dir="auto" disabled={pending} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => setStaged(null)} data-testid="attach-cancel">{t.common.cancel}</Button>
+            <Button type="button" disabled={pending} onClick={send} data-testid="attach-confirm-send">
+              {pending ? <Loader2 className="animate-spin" /> : <Send className="rtl:-scale-x-100" />}{t.inbox.confirmSend}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Loader2, Mic, Send, Trash2 } from "lucide-react";
+import { Loader2, Mic, Send, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/components/i18n-provider";
@@ -23,19 +23,28 @@ function pickFormat(): { mime: string; kind: "ogg" | "webm" | "mp4" } | null {
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
+type Review = { url: string; bytes: Uint8Array; mimeType: string; filename: string };
+
 /**
- * Record a voice note in the chat like on the phone: tap the microphone, talk, tap send (or the bin to throw it away).
- * The recording is converted to OGG/Opus in the browser (what WhatsApp needs for a voice note), uploaded straight to private Storage and sent.
+ * Record a voice note in the chat: tap the microphone, talk, tap stop, LISTEN to it, then send (or the bin to throw it away). Nothing leaves
+ * the browser before "send". The recording is converted to OGG/Opus in the browser (what WhatsApp needs for a voice note), uploaded straight to
+ * private Storage and sent.
  */
 export function VoiceRecorder({ conversationId, disabled, onSent, onRecordingChange }: { conversationId: string; disabled: boolean; onSent: () => void; onRecordingChange?: (on: boolean) => void }) {
   const { t } = useI18n();
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [sending, startSending] = useTransition();
+  const [review, setReview] = useState<Review | null>(null);
   const rec = useRef<{ recorder: MediaRecorder; stream: MediaStream; chunks: Blob[]; startedAt: number; kind: "ogg" | "webm" | "mp4" } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => { onRecordingChange?.(recording); }, [recording, onRecordingChange]);
+  useEffect(() => { onRecordingChange?.(recording || review !== null); }, [recording, review, onRecordingChange]);
+  // the playback URL of a recording waiting for "send" is released when it is sent, thrown away or the page is left
+  useEffect(() => {
+    const url = review?.url;
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [review]);
 
   const release = () => {
     if (timer.current) clearInterval(timer.current);
@@ -63,28 +72,43 @@ export function VoiceRecorder({ conversationId, disabled, onSent, onRecordingCha
     r.recorder.onstop = () => {
       release();
       if (!long) return void toast.error(t.inbox.voiceTooShort);
-      startSending(async () => {
+      void (async () => {
         try {
           const blob = new Blob(r.chunks, { type: r.recorder.mimeType });
           const raw = new Uint8Array(await blob.arrayBuffer());
-          const ogg = r.kind === "webm" ? webmOpusToOgg(raw) : raw;
+          const bytes = r.kind === "webm" ? webmOpusToOgg(raw) : raw;
           const mimeType = r.kind === "mp4" ? "audio/mp4" : "audio/ogg";
           const filename = `voice-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${r.kind === "mp4" ? "m4a" : "ogg"}`;
-          const prep = await prepareMediaUpload({ conversationId, filename, mimeType, size: ogg.byteLength });
-          if (!prep.ok) return void toast.error(prep.error);
-          const { error } = await (await createBrowserSupabase()).storage.from("whatsapp-media").uploadToSignedUrl(prep.data.path, prep.data.token, new Blob([ogg as BlobPart], { type: mimeType }), { contentType: mimeType });
-          if (error) { console.error("[upload]", error); return void toast.error(`${t.inbox.uploadFailed} (${error.message})`); }
-          const res = await sendMedia({ conversationId, path: prep.data.path, mimeType, filename, caption: null, clientRequestId: crypto.randomUUID() });
-          if (!res.ok) toast.error(res.error);
-          else if (res.data.status === "failed") toast.error(t.inbox.sendFailed);
-          else onSent();
+          setReview({ url: URL.createObjectURL(blob), bytes, mimeType, filename });   // played back from what was recorded; nothing is uploaded yet
         } catch (err) {
           console.error("[voice]", err);
           toast.error(`${t.inbox.uploadFailed} (${err instanceof Error ? err.message : "error"})`);
         }
-      });
+      })();
     };
     if (r.recorder.state !== "inactive") r.recorder.stop(); else r.recorder.onstop?.(new Event("stop"));
+  };
+
+  /** After listening: upload and send. A failure keeps the recording so it can be sent again. */
+  const confirmSend = () => {
+    if (!review) return;
+    const { bytes, mimeType, filename } = review;
+    startSending(async () => {
+      try {
+        const prep = await prepareMediaUpload({ conversationId, filename, mimeType, size: bytes.byteLength });
+        if (!prep.ok) return void toast.error(prep.error);
+        const { error } = await (await createBrowserSupabase()).storage.from("whatsapp-media").uploadToSignedUrl(prep.data.path, prep.data.token, new Blob([bytes as BlobPart], { type: mimeType }), { contentType: mimeType });
+        if (error) { console.error("[upload]", error); return void toast.error(`${t.inbox.uploadFailed} (${error.message})`); }
+        const res = await sendMedia({ conversationId, path: prep.data.path, mimeType, filename, caption: null, clientRequestId: crypto.randomUUID() });
+        if (!res.ok) return void toast.error(res.error);
+        setReview(null);
+        if (res.data.status === "failed") toast.error(t.inbox.sendFailed);
+        else onSent();
+      } catch (err) {
+        console.error("[voice]", err);
+        toast.error(`${t.inbox.uploadFailed} (${err instanceof Error ? err.message : "error"})`);
+      }
+    });
   };
 
   const start = async () => {
@@ -111,6 +135,17 @@ export function VoiceRecorder({ conversationId, disabled, onSent, onRecordingCha
     }, 250);
   };
 
+  if (review) {
+    return (
+      <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-[#f3f5f9] px-3 py-2" data-testid="voice-review">
+        <Button type="button" variant="ghost" size="icon" disabled={sending} onClick={() => setReview(null)} aria-label={t.inbox.cancelRecording} data-testid="voice-discard"><Trash2 /></Button>
+        <audio controls src={review.url} className="h-9 min-w-0 flex-1" aria-label={t.inbox.voiceNote} />
+        <Button type="button" size="icon-lg" className="rounded-full bg-primary text-primary-foreground hover:bg-primary/90" disabled={sending} onClick={confirmSend} aria-label={t.inbox.sendVoice} data-testid="voice-confirm-send">
+          {sending ? <Loader2 className="animate-spin" /> : <Send className="rtl:-scale-x-100" />}
+        </Button>
+      </div>
+    );
+  }
   if (recording) {
     return (
       <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-[#f3f5f9] px-3 py-2" data-testid="voice-recording">
@@ -118,7 +153,7 @@ export function VoiceRecorder({ conversationId, disabled, onSent, onRecordingCha
         <span className="size-2.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-hidden />
         <span className="text-sm tabular-nums" role="timer" aria-label={t.inbox.recordingVoice}>{clock(seconds)}</span>
         <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{t.inbox.recordingVoice}</span>
-        <Button type="button" size="icon-lg" className="rounded-full bg-primary text-primary-foreground hover:bg-primary/90" onClick={() => finish(true)} aria-label={t.inbox.sendVoice} data-testid="voice-send"><Send className="rtl:-scale-x-100" /></Button>
+        <Button type="button" size="icon-lg" className="rounded-full bg-primary text-primary-foreground hover:bg-primary/90" onClick={() => finish(true)} aria-label={t.inbox.stopRecording} data-testid="voice-stop"><Square className="size-4 fill-current" /></Button>
       </div>
     );
   }
