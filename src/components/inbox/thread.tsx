@@ -49,9 +49,6 @@ type Conversation = {
 };
 
 const UNASSIGN = "__none__";
-/** Seconds a typed message waits before it is sent, so it can still be taken back. */
-const UNDO_SECONDS = 5;
-
 function StatusIcon({ status }: { status: Enums<"message_status"> }) {
   const { t } = useI18n();
   const label = t.enums.messageStatus[status];
@@ -84,11 +81,6 @@ export function ConversationThread({
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const requestId = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
-  // a text message waits UNDO_SECONDS before it is sent; "Undo" puts it back in the box
-  const queuedRef = useRef<{ text: string; clientRequestId: string; deadline: number } | null>(null);
-  const bodyRef = useRef("");
-  const countdown = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [queued, setQueued] = useState<{ text: string; left: number } | null>(null);
 
   // Opening a conversation clears its unread counter; new messages arrive through InboxLive (a tiny check that refreshes the page only when something changed).
   useEffect(() => {
@@ -107,69 +99,22 @@ export function ConversationThread({
     : ownedByOther ? t.inbox.ownedByOther
     : null;
 
-  useEffect(() => { bodyRef.current = body; }, [body]);
-
-  const stopCountdown = () => {
-    if (countdown.current) clearInterval(countdown.current);
-    countdown.current = null;
-  };
-  /** The real send. If the server refuses, the text goes back into the box (when it is empty) with the same id, so a retry never doubles it. */
-  const deliver = async (q: { text: string; clientRequestId: string }) => {
-    const res = await sendMessage({ conversationId: c.id, body: q.text, clientRequestId: q.clientRequestId });
-    if (!res.ok) {
-      toast.error(res.error);
-      if (bodyRef.current === "") { setBody(q.text); requestId.current = q.clientRequestId; }
-      return;
-    }
-    if (res.data.status === "failed") toast.error(t.inbox.sendFailed);
-  };
-  /** Send the waiting message now (the countdown ended, "send now", or a newer message is being sent). */
-  const flushQueued = () => {
-    stopCountdown();
-    const q = queuedRef.current;
-    queuedRef.current = null;
-    setQueued(null);
-    if (q) start(() => deliver(q));
-  };
-  const undoQueued = () => {
-    stopCountdown();
-    const q = queuedRef.current;
-    queuedRef.current = null;
-    setQueued(null);
-    if (!q) return;
-    requestId.current = null;
-    setBody((prev) => (prev.trim() ? `${q.text}\n${prev}` : q.text));
-  };
-  // Leaving the conversation while a message waits sends it (nothing typed is lost silently); closing the tab asks first.
-  useEffect(() => () => {
-    stopCountdown();
-    const q = queuedRef.current;
-    queuedRef.current = null;
-    if (q) void sendMessage({ conversationId: c.id, body: q.text, clientRequestId: q.clientRequestId });
-  }, [c.id]);
-  useEffect(() => {
-    if (!queued) return;
-    const ask = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [queued !== null]);   // eslint-disable-line react-hooks/exhaustive-deps
-
   const send = () => {
     const text = body.trim();
     if (!text) return;
-    flushQueued();   // a second message sends the first one right away
     // Same id for retries of this exact submission → the server never sends twice.
     requestId.current ??= crypto.randomUUID();
-    const q = { text, clientRequestId: requestId.current, deadline: Date.now() + UNDO_SECONDS * 1000 };
-    requestId.current = null;
-    queuedRef.current = q;
-    setBody("");
-    setQueued({ text, left: UNDO_SECONDS });
-    countdown.current = setInterval(() => {
-      const left = Math.ceil((q.deadline - Date.now()) / 1000);
-      if (left <= 0) flushQueued();
-      else setQueued((cur) => (cur && cur.left !== left ? { ...cur, left } : cur));
-    }, 250);
+    const clientRequestId = requestId.current;
+    start(async () => {
+      const res = await sendMessage({ conversationId: c.id, body: text, clientRequestId });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      requestId.current = null;
+      setBody("");
+      if (res.data.status === "failed") toast.error(t.inbox.sendFailed);
+    });
   };
 
   const assign = (ownerId: string | null) =>
@@ -343,16 +288,6 @@ export function ConversationThread({
               <AlertCircle />
               <AlertDescription>{t.inbox.credentialError}</AlertDescription>
             </Alert>
-          )}
-          {mode === "reply" && queued && (
-            <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm" role="status" data-testid="undo-bar">
-              <Clock className="size-4 shrink-0 text-amber-800" aria-hidden />
-              <span className="min-w-0 flex-1 truncate" dir="auto">
-                <span className="text-xs text-amber-900">{fmt(t.inbox.sendingIn, { n: queued.left })} </span>{queued.text}
-              </span>
-              <Button type="button" size="xs" variant="outline" onClick={undoQueued} data-testid="undo-send">{t.inbox.undoSend}</Button>
-              <Button type="button" size="xs" onClick={flushQueued} data-testid="send-now">{t.inbox.sendNow}</Button>
-            </div>
           )}
           <div className="mb-2 flex gap-1.5">
             <Button size="xs" className="rounded-full" variant={mode === "reply" ? "secondary" : "ghost"} onClick={() => setMode("reply")}><Send className="rtl:-scale-x-100" />{t.inbox.reply}</Button>
