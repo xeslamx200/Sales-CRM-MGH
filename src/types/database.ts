@@ -1439,6 +1439,11 @@ isOneToOne: false
 "dismiss_duplicate_review":
 { Args: { "p_review_id": string }; Returns: undefined
                            },
+"performance_payment_ids":
+{ Args: { "p_company_id": string,"p_month"?: string,"p_user_id": string }; Returns: {
+              "payment_id": string
+            }[]
+                           },
 "payment_balance":
 { Args: { "p_contact_id": string,"p_offering_id": string }; Returns: {
               "confirmed_egp": number,"pending_egp": number,"price_egp": number | null

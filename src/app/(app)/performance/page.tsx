@@ -25,8 +25,8 @@ function Bar({ value, label }: { value: number | null; label: string }) {
 }
 
 /**
- * Monthly targets and commission per employee. Everything is computed by the database (report_monthly_commission): the confirmed payments an
- * employee recorded with a payment date inside the month, against their targets, and the commission tier reached. Visibility follows the other
+ * Monthly targets and commission per employee. Everything is computed by the database (report_monthly_commission): the confirmed payments of the
+ * bookings an employee made inside the month (a payment counts on its booking day, migration 1027), against their targets, and the commission tier reached. Visibility follows the other
  * reports: admins see every employee, a team manager their team, everyone else only themselves.
  */
 export default async function PerformancePage({ searchParams }: PageProps<"/performance">) {
