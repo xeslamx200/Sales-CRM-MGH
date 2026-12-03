@@ -7,7 +7,7 @@ import { FilterBar } from "@/components/app/filter-bar";
 import { StatusBadge, toneFor } from "@/components/app/status-badge";
 import { TaskDialog } from "@/components/crm/record-actions";
 import { TaskRowActions } from "@/components/crm/task-row-actions";
-import { getViewer, isAdminOf, isAnyManager } from "@/server/auth/viewer";
+import { getViewer, isAdminOf, isAnyAdmin, isAnyManager } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { listMembers, peopleOptions } from "@/server/data/members";
 import { PAGE_SIZE } from "@/server/data/leads";
@@ -16,7 +16,8 @@ import { oneOf, page as pageParam, uuid } from "@/lib/search-params";
 import { formatDateTime } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 
-const VIEWS = ["mine", "today", "upcoming", "overdue", "completed", "team"] as const;
+const VIEWS = ["mine", "today", "upcoming", "overdue", "completed", "team", "all"] as const;
+const STATUSES = ["open", "in_progress", "completed", "canceled"] as const;
 type View = (typeof VIEWS)[number];
 
 const SELECT = "id, company_id, title, status, priority, due_at, completed_at, assigned_to, outcome, lead:leads!tasks_lead_id_company_id_fkey(id, title), contact:contacts!tasks_contact_id_fkey(id, full_name), assignee:profiles!tasks_assigned_to_fkey(full_name)";
@@ -26,7 +27,9 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const { t, locale } = viewer;
   const sp = await searchParams;
   const manager = isAnyManager(viewer);
-  const view: View = oneOf(sp, "view", VIEWS) ?? "mine";
+  const admin = isAnyAdmin(viewer);
+  const asked = oneOf(sp, "view", VIEWS) ?? "mine";
+  const view: View = asked === "all" && !admin ? "mine" : asked;   // "All tasks" is for admins (the database lets admins read every task of their company)
   const page = pageParam(sp);
   const tz = viewer.activeCompany?.timezone ?? viewer.companies[0]?.timezone ?? "UTC";
   const today = todayBounds(tz);
@@ -42,6 +45,15 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
     case "upcoming": q = q.eq("assigned_to", viewer.id).in("status", open).gte("due_at", today.end).order("due_at"); break;
     case "overdue": q = q.eq("assigned_to", viewer.id).in("status", open).lt("due_at", nowIso).order("due_at"); break;
     case "completed": q = q.eq("completed_by", viewer.id).eq("status", "completed").order("completed_at", { ascending: false }); break;
+    case "all": {
+      // every task of every person of the company, any status, unassigned ones too (RLS limits this to the companies the viewer is admin of, plus their own tasks elsewhere)
+      q = q.order("created_at", { ascending: false });
+      const who = uuid(sp, "assignee");
+      if (who) q = q.eq("assigned_to", who);
+      const st = oneOf(sp, "status", STATUSES);
+      if (st) q = q.eq("status", st);
+      break;
+    }
     case "team": {
       // RLS already limits this to tasks of people the viewer manages.
       q = q.neq("assigned_to", viewer.id).in("status", open).order("due_at", { ascending: true, nullsFirst: false });
@@ -57,6 +69,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
     { key: "mine", label: t.tasks.mine }, { key: "today", label: t.tasks.today }, { key: "upcoming", label: t.tasks.upcoming },
     { key: "overdue", label: t.tasks.overdue }, { key: "completed", label: t.tasks.completed },
     ...(manager ? [{ key: "team" as View, label: t.tasks.team }] : []),
+    ...(admin ? [{ key: "all" as View, label: t.tasks.all }] : []),
   ];
   const scopeCompanies = viewer.companies.filter((c) => viewer.scopeCompanyIds.includes(c.id));
 
@@ -92,6 +105,12 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
       {view === "team" && (
         <FilterBar filters={[{ type: "select", name: "assignee", label: t.records.assignee, options: peopleOptions(members).filter((p) => p.value !== viewer.id) }]} />
       )}
+      {view === "all" && (
+        <FilterBar filters={[
+          { type: "select", name: "assignee", label: t.records.assignee, options: peopleOptions(members) },
+          { type: "select", name: "status", label: t.common.status, options: STATUSES.map((s) => ({ value: s, label: t.enums.taskStatus[s] })) },
+        ]} />
+      )}
       <DataTable
         rows={data ?? []}
         rowKey={(r) => r.id}
@@ -119,7 +138,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
             },
           },
           { key: "priority", header: t.leads.priority, cell: (r) => <StatusBadge tone={toneFor(r.priority)}>{t.enums.priority[r.priority]}</StatusBadge> },
-          ...(view === "team" ? [{ key: "assignee", header: t.records.assignee, cell: (r: NonNullable<typeof data>[number]) => r.assignee?.full_name ?? t.common.unassigned }] : []),
+          ...(view === "team" || view === "all" ? [{ key: "assignee", header: t.records.assignee, cell: (r: NonNullable<typeof data>[number]) => r.assignee?.full_name ?? t.common.unassigned }] : []),
           { key: "status", header: t.common.status, cell: (r) => <StatusBadge tone={toneFor(r.status)}>{t.enums.taskStatus[r.status]}</StatusBadge> },
           { key: "actions", header: <span className="sr-only">{t.common.actions}</span>, className: "w-24", cell: (r) => <TaskRowActions id={r.id} status={r.status} /> },
         ]}

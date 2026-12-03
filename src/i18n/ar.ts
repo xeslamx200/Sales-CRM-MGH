@@ -306,6 +306,7 @@ export const ar = {
     overdue: "المتأخرة",
     completed: "المنجزة",
     team: "الفريق",
+    all: "كل المهام",
     completedAt: "تاريخ الإنجاز",
     start: "بدء التنفيذ",
     cancel: "إلغاء المهمة",
@@ -316,6 +317,7 @@ export const ar = {
       overdue: "لا توجد مهام متأخرة.",
       completed: "لم تُنجز مهام بعد.",
       team: "لا توجد مهام مفتوحة لفريقك.",
+      all: "لا توجد مهام.",
     },
   },
   contacts: {

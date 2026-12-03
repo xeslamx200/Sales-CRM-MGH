@@ -308,6 +308,7 @@ export const en: Dictionary = {
     overdue: "Overdue",
     completed: "Completed",
     team: "Team",
+    all: "All tasks",
     completedAt: "Completed",
     start: "Start",
     cancel: "Cancel task",
@@ -318,6 +319,7 @@ export const en: Dictionary = {
       overdue: "No overdue tasks.",
       completed: "No completed tasks yet.",
       team: "Your team has no open tasks.",
+      all: "No tasks.",
     },
   },
   contacts: {
