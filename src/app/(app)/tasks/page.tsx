@@ -11,14 +11,18 @@ import { getViewer, isAdminOf, isAnyAdmin, isAnyManager } from "@/server/auth/vi
 import { createClient } from "@/server/supabase/server";
 import { listMembers, peopleOptions } from "@/server/data/members";
 import { PAGE_SIZE } from "@/server/data/leads";
-import { todayBounds } from "@/server/crm";
-import { oneOf, page as pageParam, uuid } from "@/lib/search-params";
+import { dayBounds, todayBounds } from "@/server/crm";
+import { loadTaskDay } from "@/server/data/task-day";
+import { DayTaskSummary } from "@/components/tasks/day-summary";
+import { validDay } from "@/lib/task-day.ts";
+import { oneOf, page as pageParam, str, uuid } from "@/lib/search-params";
 import { formatDateTime } from "@/lib/format.ts";
 import { utcToZonedLocal } from "@/lib/dates/zoned.ts";
 import { cn } from "@/lib/utils";
 
 const VIEWS = ["mine", "today", "upcoming", "overdue", "completed", "team", "all"] as const;
 const STATUSES = ["open", "in_progress", "completed", "canceled"] as const;
+const BASES = ["created", "completed"] as const;
 type View = (typeof VIEWS)[number];
 
 const SELECT = "id, company_id, title, description, created_by, status, priority, due_at, completed_at, assigned_to, outcome, lead:leads!tasks_lead_id_company_id_fkey(id, title), contact:contacts!tasks_contact_id_fkey(id, full_name), assignee:profiles!tasks_assigned_to_fkey(full_name)";
@@ -36,6 +40,11 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const today = todayBounds(tz);
   const nowIso = new Date().toISOString();
   const supabase = await createClient();
+  // "All tasks" for one day: the day, who did it, and whether the day means "created" or "completed" (admin tab; the database lets admins read the company's tasks)
+  const day = view === "all" ? validDay(str(sp, "day")) : null;
+  const by = oneOf(sp, "by", BASES) ?? "created";
+  const person = view === "all" ? uuid(sp, "person") : null;
+  const bounds = day ? dayBounds(day, tz) : null;
   const membersP = listMembers(supabase, viewer.scopeCompanyIds, { activeOnly: true });   // read alongside the tasks below
 
   let q = supabase.from("tasks").select(SELECT, { count: "exact" }).in("company_id", viewer.scopeCompanyIds);
@@ -48,7 +57,11 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
     case "completed": q = q.eq("completed_by", viewer.id).eq("status", "completed").order("completed_at", { ascending: false }); break;
     case "all": {
       // every task of every person of the company, any status, unassigned ones too (RLS limits this to the companies the viewer is admin of, plus their own tasks elsewhere)
-      q = q.order("created_at", { ascending: false });
+      if (bounds) {
+        q = by === "created" ? q.gte("created_at", bounds.start).lt("created_at", bounds.end) : q.eq("status", "completed").gte("completed_at", bounds.start).lt("completed_at", bounds.end);
+        if (person) q = by === "created" ? q.eq("created_by", person) : q.eq("completed_by", person);
+        q = q.order(by === "created" ? "created_at" : "completed_at", { ascending: true });
+      } else q = q.order("created_at", { ascending: false });
       const who = uuid(sp, "assignee");
       if (who) q = q.eq("assigned_to", who);
       const st = oneOf(sp, "status", STATUSES);
@@ -63,8 +76,19 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
       break;
     }
   }
-  const [{ data, count, error }, members] = await Promise.all([q.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1), membersP]);
+  const dayP = bounds ? loadTaskDay(supabase, { companyIds: viewer.scopeCompanyIds, bounds, person }) : null;
+  const [{ data, count, error }, members, dayData] = await Promise.all([q.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1), membersP, dayP]);
   if (error) throw error;
+  const names: Record<string, string> = {};
+  for (const m of members) names[m.userId] = m.fullName;
+  for (const r of dayData?.rows ?? []) { names[r.created_by] ??= r.creator?.full_name ?? ""; if (r.completed_by) names[r.completed_by] ??= r.completer?.full_name ?? ""; }
+  const keep = (extra: Record<string, string>) => {
+    const p = new URLSearchParams({ view: "all", ...Object.fromEntries(Object.entries({ day, by, person, assignee: uuid(sp, "assignee"), status: oneOf(sp, "status", STATUSES) }).filter(([, v]) => v)) as Record<string, string> });
+    for (const [k, v] of Object.entries(extra)) p.set(k, v);
+    return `/tasks?${p.toString()}`;
+  };
+  const reportCompany = viewer.activeCompany && isAdminOf(viewer, viewer.activeCompany.id) ? viewer.activeCompany : null;
+  const reportHref = day && reportCompany ? `/tasks-report?${new URLSearchParams({ day, ...(person ? { person } : {}) }).toString()}` : null;
 
   // What was edited, for the admins (RLS lets only a company's admins read task_edits, so for everyone else this is empty)
   const edits = new Map<string, TaskEditRow[]>();
@@ -122,9 +146,19 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
       )}
       {view === "all" && (
         <FilterBar filters={[
+          { type: "date", name: "day", label: t.tasks.day.filterDay },
+          { type: "select", name: "person", label: t.tasks.day.filterPerson, options: peopleOptions(members) },
+          ...(day ? [{ type: "select" as const, name: "by", label: t.tasks.day.filterBy, allLabel: t.tasks.day.byCreated, options: [{ value: "completed", label: t.tasks.day.byCompleted }] }] : []),
           { type: "select", name: "assignee", label: t.records.assignee, options: peopleOptions(members) },
           { type: "select", name: "status", label: t.common.status, options: STATUSES.map((s) => ({ value: s, label: t.enums.taskStatus[s] })) },
         ]} />
+      )}
+      {view === "all" && !day && <p className="text-xs text-muted-foreground">{t.tasks.day.pickDayHint}</p>}
+      {day && dayData && (
+        <DayTaskSummary
+          summary={dayData.summary} names={names} day={day} tz={tz} t={t} locale={locale} person={person}
+          reportHref={reportHref} personHref={(id) => keep({ person: id })} truncated={dayData.truncated} limit={5000}
+        />
       )}
       <DataTable
         rows={data ?? []}

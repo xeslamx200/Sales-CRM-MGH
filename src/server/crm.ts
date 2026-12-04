@@ -42,6 +42,12 @@ export function todayBounds(tz: string, now = new Date()): { start: string; end:
   return { start: zonedLocalToUtc(`${date}T00:00`, tz)!, end: zonedLocalToUtc(`${next}T00:00`, tz)!, date };
 }
 
+/** [start, end) of a calendar day ("YYYY-MM-DD") in a time zone, as ISO instants. */
+export function dayBounds(day: string, tz: string): { start: string; end: string } {
+  const next = new Date(Date.parse(day + "T00:00:00Z") + 86_400_000).toISOString().slice(0, 10);
+  return { start: zonedLocalToUtc(`${day}T00:00`, tz)!, end: zonedLocalToUtc(`${next}T00:00`, tz)! };
+}
+
 /** ISO instant `days` days before the request time. */
 export function daysAgoIso(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString();
