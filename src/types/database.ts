@@ -1163,6 +1163,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"task_edits": {
+                  Row: {
+                    "company_id": string,"edited_at": string,"edited_by": string | null,"id": number,"new_values": Json,"old_values": Json,"task_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"edited_at"?: string,"edited_by"?: string | null,"id"?: number,"new_values": Json,"old_values": Json,"task_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"edited_at"?: string,"edited_by"?: string | null,"id"?: number,"new_values"?: Json,"old_values"?: Json,"task_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "task_edits_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "task_edits_edited_by_fkey"
+      columns: ["edited_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"tasks": {
                   Row: {
                     "assigned_to": string | null,"canceled_at": string | null,"company_id": string,"completed_at": string | null,"completed_by": string | null,"contact_id": string | null,"created_at": string,"created_by": string,"deal_id": string | null,"description": string | null,"due_at": string | null,"id": string,"lead_id": string | null,"outcome": string | null,"priority": Database["public"]['Enums']["priority_level"],"status": Database["public"]['Enums']["task_status"],"title": string,"updated_at": string

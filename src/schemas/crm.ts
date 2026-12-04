@@ -121,6 +121,14 @@ export const taskCreateSchema = z.object({
   contactId: uuidOrNull,
 });
 
+export const taskEditSchema = z.object({
+  id: z.uuid(),
+  title: z.string().trim().min(1).max(200),
+  description: optionalText(5000),
+  dueAt: localDateTime,
+  priority: z.enum(E.priority_level),
+});
+
 export const taskCompleteSchema = z.object({ id: z.uuid(), outcome: optionalText(5000) });
 export const taskStatusSchema = z.object({ id: z.uuid(), status: z.enum(["open", "in_progress", "canceled"]) });
 export const taskReassignSchema = z.object({ id: z.uuid(), assignedTo: uuidOrNull, dueAt: localDateTime });

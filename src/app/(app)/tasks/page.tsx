@@ -6,7 +6,7 @@ import { DataTable, Pagination } from "@/components/app/data-table";
 import { FilterBar } from "@/components/app/filter-bar";
 import { StatusBadge, toneFor } from "@/components/app/status-badge";
 import { TaskDialog } from "@/components/crm/record-actions";
-import { TaskRowActions } from "@/components/crm/task-row-actions";
+import { TaskRowActions, type TaskEditRow } from "@/components/crm/task-row-actions";
 import { getViewer, isAdminOf, isAnyAdmin, isAnyManager } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { listMembers, peopleOptions } from "@/server/data/members";
@@ -14,13 +14,14 @@ import { PAGE_SIZE } from "@/server/data/leads";
 import { todayBounds } from "@/server/crm";
 import { oneOf, page as pageParam, uuid } from "@/lib/search-params";
 import { formatDateTime } from "@/lib/format.ts";
+import { utcToZonedLocal } from "@/lib/dates/zoned.ts";
 import { cn } from "@/lib/utils";
 
 const VIEWS = ["mine", "today", "upcoming", "overdue", "completed", "team", "all"] as const;
 const STATUSES = ["open", "in_progress", "completed", "canceled"] as const;
 type View = (typeof VIEWS)[number];
 
-const SELECT = "id, company_id, title, status, priority, due_at, completed_at, assigned_to, outcome, lead:leads!tasks_lead_id_company_id_fkey(id, title), contact:contacts!tasks_contact_id_fkey(id, full_name), assignee:profiles!tasks_assigned_to_fkey(full_name)";
+const SELECT = "id, company_id, title, description, created_by, status, priority, due_at, completed_at, assigned_to, outcome, lead:leads!tasks_lead_id_company_id_fkey(id, title), contact:contacts!tasks_contact_id_fkey(id, full_name), assignee:profiles!tasks_assigned_to_fkey(full_name)";
 
 export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const viewer = await getViewer();
@@ -64,6 +65,20 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   }
   const [{ data, count, error }, members] = await Promise.all([q.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1), membersP]);
   if (error) throw error;
+
+  // What was edited, for the admins (RLS lets only a company's admins read task_edits, so for everyone else this is empty)
+  const edits = new Map<string, TaskEditRow[]>();
+  if (admin && (data ?? []).length > 0) {
+    const { data: rows, error: e2 } = await supabase.from("task_edits")
+      .select("id, task_id, edited_at, old_values, new_values, editor:profiles!task_edits_edited_by_fkey(full_name)")
+      .in("task_id", (data ?? []).map((r) => r.id)).order("edited_at", { ascending: false }).order("id", { ascending: false });
+    if (e2) throw e2;
+    for (const e of rows ?? []) {
+      const list = edits.get(e.task_id) ?? [];
+      list.push({ id: e.id, editedAt: e.edited_at, editedBy: e.editor?.full_name ?? null, old: (e.old_values ?? {}) as Record<string, unknown>, new: (e.new_values ?? {}) as Record<string, unknown> });
+      edits.set(e.task_id, list);
+    }
+  }
 
   const tabs: { key: View; label: string }[] = [
     { key: "mine", label: t.tasks.mine }, { key: "today", label: t.tasks.today }, { key: "upcoming", label: t.tasks.upcoming },
@@ -120,7 +135,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
             key: "title", header: t.common.title,
             cell: (r) => (
               <div className="flex flex-col items-start">
-                <span className="font-medium">{r.title}</span>
+                <span className="font-medium">{r.title}{edits.has(r.id) && <span className="ms-2 text-xs font-normal text-muted-foreground">({t.tasks.editedBadge})</span>}</span>
                 {r.lead ? <Link href={`/leads/${r.lead.id}`} className="text-xs text-primary hover:underline">{r.lead.title}</Link>
                   : r.contact ? <Link href={`/contacts/${r.contact.id}`} className="text-xs text-primary hover:underline">{r.contact.full_name}</Link>
                   : null}
@@ -140,7 +155,14 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
           { key: "priority", header: t.leads.priority, cell: (r) => <StatusBadge tone={toneFor(r.priority)}>{t.enums.priority[r.priority]}</StatusBadge> },
           ...(view === "team" || view === "all" ? [{ key: "assignee", header: t.records.assignee, cell: (r: NonNullable<typeof data>[number]) => r.assignee?.full_name ?? t.common.unassigned }] : []),
           { key: "status", header: t.common.status, cell: (r) => <StatusBadge tone={toneFor(r.status)}>{t.enums.taskStatus[r.status]}</StatusBadge> },
-          { key: "actions", header: <span className="sr-only">{t.common.actions}</span>, className: "w-24", cell: (r) => <TaskRowActions id={r.id} status={r.status} /> },
+          { key: "actions", header: <span className="sr-only">{t.common.actions}</span>, className: "w-32", cell: (r) => (
+            <TaskRowActions
+              id={r.id} status={r.status} timeZone={tz} history={edits.get(r.id)}
+              editable={r.created_by === viewer.id || isAdminOf(viewer, r.company_id)
+                ? { id: r.id, title: r.title, description: r.description, priority: r.priority, dueAt: utcToZonedLocal(r.due_at, viewer.companies.find((c) => c.id === r.company_id)?.timezone ?? tz) }
+                : undefined}
+            />
+          ) },
         ]}
       />
       <Pagination page={page} pageSize={PAGE_SIZE} total={count ?? 0} searchParams={sp} basePath="/tasks" t={t} />

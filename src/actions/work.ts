@@ -6,7 +6,7 @@ import { runAction, check, AppError, type ActionResult } from "@/server/action";
 import { getViewer, isAdminOf, type Viewer } from "@/server/auth/viewer";
 import { companyTz, localToUtc, recordCompany } from "@/server/crm";
 import {
-  activitySchema, taskCompleteSchema, taskCreateSchema, taskReassignSchema, taskStatusSchema,
+  activitySchema, taskCompleteSchema, taskCreateSchema, taskEditSchema, taskReassignSchema, taskStatusSchema,
 } from "@/schemas/crm";
 import type { TablesInsert } from "@/types/database";
 
@@ -52,6 +52,26 @@ export async function createTask(input: z.input<typeof taskCreateSchema>): Promi
     } as TablesInsert<"tasks">; // created_by is set by the database
     check(await supabase.from("tasks").insert(row));
     revalidateRelated(d);
+    return null;
+  });
+}
+
+/**
+ * The person who created a task (or a company admin) edits its title, description, priority and due date. The database refuses anyone else and refuses
+ * a completed / canceled task; every edit is written to task_edits (old and new value) for the company's admins to read.
+ */
+export async function editTask(input: z.input<typeof taskEditSchema>): Promise<ActionResult<null>> {
+  return runAction(taskEditSchema, input, async (d) => {
+    const viewer = await getViewer();
+    const supabase = await createClient();
+    const cur = check(await supabase.from("tasks").select("company_id, created_by, status").eq("id", d.id).single());
+    if (!cur) throw new AppError("task.not_found");
+    if (cur.created_by !== viewer.id && !isAdminOf(viewer, cur.company_id)) throw new AppError("task.edit_forbidden");
+    if (cur.status === "completed" || cur.status === "canceled") throw new AppError("task.edit_closed");
+    const t = check(await supabase.from("tasks").update({
+      title: d.title, description: d.description, priority: d.priority, due_at: localToUtc(d.dueAt, companyTz(viewer, cur.company_id)),
+    }).eq("id", d.id).select("lead_id, contact_id").single());
+    revalidateRelated({ leadId: t?.lead_id, contactId: t?.contact_id });
     return null;
   });
 }

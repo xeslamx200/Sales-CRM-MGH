@@ -11,10 +11,10 @@ import { useActionForm } from "@/components/form/use-action-form";
 import { ConfirmDialog, FormDialog } from "@/components/app/dialogs";
 import { useI18n } from "@/components/i18n-provider";
 import {
-  activitySchema, assignSchema, leadUpdateSchema, taskCompleteSchema, taskCreateSchema,
+  activitySchema, assignSchema, leadUpdateSchema, taskCompleteSchema, taskCreateSchema, taskEditSchema,
 } from "@/schemas/crm";
 import { archiveLead, assignLead, setLeadStatus, updateLead } from "@/actions/leads";
-import { completeTask, createTask, logActivity } from "@/actions/work";
+import { completeTask, createTask, editTask, logActivity } from "@/actions/work";
 import { Constants, type Enums } from "@/types/database";
 import type { ActionResult } from "@/types/action";
 
@@ -187,6 +187,46 @@ function TaskForm({
           )}
         </div>
         <TextareaField control={form.control} name="description" label={t.common.description} rows={2} />
+        <DialogFooter><SubmitButton pending={pending}>{t.common.save}</SubmitButton></DialogFooter>
+      </FieldGroup>
+    </form>
+  );
+}
+
+/** The task's creator (or a company admin) edits its title, description, priority and due date; `dueAt` is the wall-clock value in the company's zone. */
+export function EditTaskDialog({
+  task, trigger,
+}: { task: { id: string; title: string; description: string | null; priority: Enums<"priority_level">; dueAt: string }; trigger: React.ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <FormDialog trigger={trigger} title={t.tasks.edit} description={t.tasks.editHint}>
+      {(close) => <EditTaskForm task={task} onDone={close} />}
+    </FormDialog>
+  );
+}
+
+function EditTaskForm({
+  task, onDone,
+}: { task: { id: string; title: string; description: string | null; priority: Enums<"priority_level">; dueAt: string }; onDone: () => void }) {
+  const { t } = useI18n();
+  const { form, submit, pending } = useActionForm({
+    schema: taskEditSchema,
+    defaultValues: { id: task.id, title: task.title, description: task.description ?? "", dueAt: task.dueAt, priority: task.priority },
+    action: editTask,
+    successMessage: t.common.saved,
+    onSuccess: onDone,
+  });
+  return (
+    <form onSubmit={submit} noValidate>
+      <FieldGroup>
+        <FormError message={form.formState.errors.root?.message} />
+        <TextField control={form.control} name="title" label={t.common.title} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField control={form.control} name="dueAt" type="datetime-local" label={t.records.dueAt} dir="ltr" />
+          <SelectField control={form.control} name="priority" label={t.leads.priority}
+            options={E.priority_level.map((p) => ({ value: p, label: t.enums.priority[p] }))} />
+        </div>
+        <TextareaField control={form.control} name="description" label={t.common.description} rows={3} />
         <DialogFooter><SubmitButton pending={pending}>{t.common.save}</SubmitButton></DialogFooter>
       </FieldGroup>
     </form>
