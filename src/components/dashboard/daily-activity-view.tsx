@@ -17,6 +17,7 @@ type Staff = Record<
   | "status_changes" | "interested" | "calls" | "other_activities" | "tasks_created" | "tasks_completed" | "tasks_overdue" | "bookings" | "payments", number>
   & {
     uid: string; name: string; role: string | null; first_seen: string | null; last_seen: string | null; active_seconds: number | null; sessions: number | null;
+    reach_new?: number; reach_follow_ups?: number;
     first_action: string | null; last_action: string | null; avg_reply_seconds: number | null; median_reply_seconds: number | null;
     bookings_amounts: Money; collected_confirmed: Money; collected_pending: Money;
   };
@@ -220,6 +221,11 @@ export function DailyActivityView({ report: r, ...props }: DailyProps & { report
                     <div><p className="text-xs text-muted-foreground">{d.firstSeen}</p><p className="ltr-nums text-sm font-semibold">{time(p.first_seen)}</p></div>
                     <div><p className="text-xs text-muted-foreground">{d.lastSeen}</p><p className="ltr-nums text-sm font-semibold">{time(p.last_seen)}</p></div>
                     <div><p className="text-xs text-muted-foreground">{d.activeTime}</p><p className="ltr-nums text-sm font-semibold">{p.first_seen ? dur(p.active_seconds) : "—"}</p></div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#e8f6ec]/60 px-3 py-2 text-center" data-testid="whatsapp-reach">
+                    <div><p className="text-xs text-muted-foreground">{d.reachNew}</p><p className="ltr-nums text-lg font-semibold text-emerald-700">{n(p.reach_new ?? 0)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">{d.reachFollowUps}</p><p className="ltr-nums text-lg font-semibold">{n(p.reach_follow_ups ?? 0)}</p></div>
                   </div>
 
                   <div className="grid grid-cols-4 gap-2 text-center">

@@ -770,6 +770,9 @@ export const ar = {
   },
   performance: {
     viewInvoices: "اضغط لعرض الفواتير ←",
+    reachNew: "أشخاص جدد كلّمهم",
+    reachFollowUps: "متابعات (عملاء قدامى)",
+    reachNote: "محادثات عليه أرسل فيها رسالة من الـ CRM خلال الشهر: «جدد» = أول رسالة في المحادثة كانت خلال الشهر، «متابعة» = المحادثة أقدم. الرسائل المرسلة من التليفون مباشرة لا تُحتسب.",
     invoicesOf: "فواتير",
     invoice: "الفاتورة",
     openInvoice: "فتح الفاتورة",
@@ -1725,6 +1728,8 @@ export const ar = {
     noActivity: "لا يوجد نشاط في هذا اليوم",
     firstLastAction: "أول وآخر إجراء",
     newChatsOwned: "محادثات جديدة باسمه",
+    reachNew: "أشخاص جدد كلّمهم",
+    reachFollowUps: "متابعات (عملاء قدامى)",
     messagesSent: "رسائل أرسلها",
     leadsReceived: "ليدز جديدة باسمه",
     calls: "مكالمات مسجلة",

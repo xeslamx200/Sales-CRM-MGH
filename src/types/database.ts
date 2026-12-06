@@ -1794,6 +1794,11 @@ isOneToOne: false
 "report_daily_activity":
 { Args: { "p_company_id": string,"p_day": string }; Returns: Json
                            },
+"report_whatsapp_reach":
+{ Args: { "p_company_id": string,"p_from": string,"p_to": string }; Returns: {
+              "follow_ups": number,"new_chats": number,"user_id": string
+            }[]
+                           },
 "report_employee_day":
 { Args: { "p_company_id": string,"p_from": string,"p_to": string,"p_user_id"?: string }; Returns: {
               "avg_reply_seconds": number | null,"bookings_amounts": Json,"bookings_count": number,"calls_logged": number,"chats_opened": number,"chats_replied": number,"day": string,"first_seen": string | null,"full_name": string | null,"has_shift": boolean,"interested_leads": number,"last_seen": string | null,"leads_created": number,"median_reply_seconds": number | null,"payments_amounts": Json,"payments_count": number,"shift_ends": string | null,"shift_starts": string | null,"turns_answered": number,"turns_waiting": number,"user_id": string | null,"working_day": boolean

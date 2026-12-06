@@ -41,11 +41,15 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
   const today = todayBounds(tz).date;
   const month = parseMonth(str(sp, "month")) ?? `${today.slice(0, 7)}-01`;
   const supabase = await createClient();
-  const [perf, tiersRes, curRes] = await Promise.all([
+  const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);   // last day of the month
+  const [perf, tiersRes, curRes, reachRes] = await Promise.all([
     supabase.rpc("report_monthly_commission", { p_company_id: company.id, p_month: month }),
     supabase.from("commission_tiers").select("min_attainment, rate").eq("company_id", company.id).order("min_attainment"),
     supabase.rpc("company_target_currency", { p_company_id: company.id }),
+    supabase.rpc("report_whatsapp_reach", { p_company_id: company.id, p_from: month, p_to: monthEnd }),
   ]);
+  // new people / follow-ups per employee on WhatsApp for the month; the page still works if this cannot be computed
+  const reach = new Map((reachRes.data ?? []).map((x) => [x.user_id, x]));
   if (perf.error) throw perf.error;
   const rows = perf.data ?? [];
   const tiers: Tier[] = (tiersRes.data ?? []).map((x) => ({ min: Number(x.min_attainment), rate: Number(x.rate) }));
@@ -80,6 +84,7 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
         </div>
       )}
 
+      {rows.length > 0 && <p className="text-xs text-muted-foreground">{t.performance.reachNote}</p>}
       {rows.length === 0 ? <EmptyState icon={Trophy} title={t.performance.empty} /> : (
         <div className="grid gap-3 lg:grid-cols-2">
           {rows.map((r) => {
@@ -128,6 +133,11 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
                     <p className="text-xs text-muted-foreground">{t.performance.colCommission}</p>
                     <p className="ltr-nums text-xl font-semibold text-success">{eg(Number(r.commission_egp))}</p>
                   </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/50 px-3 py-2 text-center" data-testid="whatsapp-reach" title={t.performance.reachNote}>
+                  <div><p className="text-xs text-muted-foreground">{t.performance.reachNew}</p><p className="ltr-nums text-lg font-semibold">{formatNumber(Number(reach.get(r.user_id)?.new_chats ?? 0), locale)}</p></div>
+                  <div><p className="text-xs text-muted-foreground">{t.performance.reachFollowUps}</p><p className="ltr-nums text-lg font-semibold">{formatNumber(Number(reach.get(r.user_id)?.follow_ups ?? 0), locale)}</p></div>
                 </div>
 
                 <p className="text-xs font-medium text-primary" aria-hidden="true">{t.performance.viewInvoices}</p>

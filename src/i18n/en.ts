@@ -772,6 +772,9 @@ export const en: Dictionary = {
   },
   performance: {
     viewInvoices: "Click to see the invoices",
+    reachNew: "New people messaged",
+    reachFollowUps: "Follow-ups (existing customers)",
+    reachNote: "Conversations assigned to them where they sent a message from the CRM this month: \"new\" = the conversation's first message was this month, \"follow-up\" = it was older. Messages sent from the phone itself are not counted.",
     invoicesOf: "Invoices of",
     invoice: "Invoice",
     openInvoice: "Open invoice",
@@ -1727,6 +1730,8 @@ export const en: Dictionary = {
     noActivity: "No activity on this day",
     firstLastAction: "First and last action",
     newChatsOwned: "New chats owned",
+    reachNew: "New people messaged",
+    reachFollowUps: "Follow-ups (existing customers)",
     messagesSent: "Messages sent",
     leadsReceived: "New leads owned",
     calls: "Calls logged",
