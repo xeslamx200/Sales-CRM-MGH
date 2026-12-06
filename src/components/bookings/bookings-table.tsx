@@ -30,7 +30,7 @@ export function BookingsTable({ rows, t, locale, tz, showWorkshop = true }: { ro
   const columns: Column<BookingRow>[] = [
     { key: "customer", header: b.colCustomer, cell: (r) => (
       <div className="min-w-0">
-        <Link href={`/bookings/${r.booking_id}`} className="font-medium text-foreground hover:text-primary hover:underline">{r.customer_name}</Link>
+        <Link href={`/bookings/${r.booking_id}`} prefetch={false} className="font-medium text-foreground hover:text-primary hover:underline">{r.customer_name}</Link>
         {r.phone && <div className="ltr-nums text-xs text-muted-foreground" dir="ltr">{r.phone}</div>}
       </div>
     ) },

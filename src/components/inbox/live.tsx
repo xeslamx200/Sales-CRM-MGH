@@ -5,10 +5,12 @@ import { useI18n } from "@/components/i18n-provider";
 import { cn } from "@/lib/utils";
 
 const FAST_MS = 8_000;
+const QUIET_MS = 15_000;       // after ~80 seconds with nothing new and no touch, ask less often (a touch or a change goes back to FAST_MS)
+const QUIET_AFTER = 10;
 const IDLE_MS = 10 * 60_000;   // nobody touched the page for 10 minutes: stop asking until they come back
 
 /**
- * Keeps the inbox live: asks a tiny endpoint every 8 seconds (only while the tab is visible and used within the last 10 minutes) whether anything
+ * Keeps the inbox live: asks a tiny endpoint every 8 seconds (15 after about 80 quiet seconds; only while the tab is visible and used within the last 10 minutes) whether anything
  * changed, and refreshes the page data when it did. A refresh already running is never stacked with another (every refresh re-renders the page on
  * the server, and queued refreshes made saving feel stuck). It does not poll a hidden tab, checks again the instant the tab is shown, and backs
  * off after errors.
@@ -28,6 +30,7 @@ export function InboxLive() {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
+    let quiet = 0;   // consecutive answers with no change
     const tick = async () => {
       if (stopped) return;
       if (document.visibilityState === "visible" && Date.now() - lastTouch.current < IDLE_MS) {
@@ -38,15 +41,19 @@ export function InboxLive() {
             failures = 0; setOk(true);
             if (token !== null) {
               if (last.current === null) last.current = token;
-              else if (last.current !== token && !busy.current) { last.current = token; startRefresh(() => router.refresh()); }   // busy: keep the old token, ask again next time
+              else if (last.current !== token) {
+                quiet = 0;
+                if (!busy.current) { last.current = token; startRefresh(() => router.refresh()); }   // busy: keep the old token, ask again next time
+              } else quiet++;
             }
           } else { failures++; setOk(false); }
         } catch { failures++; setOk(false); }
       }
-      timer = setTimeout(tick, Math.min(FAST_MS * 2 ** Math.min(failures, 4), 30_000));
+      const base = quiet >= QUIET_AFTER ? QUIET_MS : FAST_MS;
+      timer = setTimeout(tick, Math.min(base * 2 ** Math.min(failures, 4), 30_000));
     };
-    const onVisible = () => { if (document.visibilityState === "visible") { lastTouch.current = Date.now(); clearTimeout(timer); void tick(); } };
-    const touch = () => { lastTouch.current = Date.now(); };
+    const onVisible = () => { if (document.visibilityState === "visible") { lastTouch.current = Date.now(); quiet = 0; clearTimeout(timer); void tick(); } };
+    const touch = () => { lastTouch.current = Date.now(); quiet = 0; };
     document.addEventListener("visibilitychange", onVisible);
     for (const ev of ["pointerdown", "keydown", "scroll"] as const) window.addEventListener(ev, touch, { passive: true });
     void tick();

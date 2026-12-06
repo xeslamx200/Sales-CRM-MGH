@@ -180,7 +180,7 @@ export function ConversationThread({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {c.contactId ? (
-                  <Link href={`/contacts/${c.contactId}`} className="truncate font-semibold text-foreground hover:text-primary hover:underline">{c.contactName}</Link>
+                  <Link href={`/contacts/${c.contactId}`} prefetch={false} className="truncate font-semibold text-foreground hover:text-primary hover:underline">{c.contactName}</Link>
                 ) : <span className="font-semibold">{c.contactName}</span>}
                 {c.simulated && <StatusBadge tone="warning">{t.common.simulated}</StatusBadge>}
                 {c.sandbox && <StatusBadge tone="warning">{t.common.sandbox}</StatusBadge>}

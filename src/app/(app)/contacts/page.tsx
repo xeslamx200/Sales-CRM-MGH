@@ -79,7 +79,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
         rowKey={(r) => r.id}
         empty={{ title: t.contacts.empty }}
         columns={[
-          { key: "name", header: t.common.name, cell: (r) => <Link href={`/contacts/${r.contact.id}`} className="font-medium text-primary hover:underline">{r.contact.full_name}</Link> },
+          { key: "name", header: t.common.name, cell: (r) => <Link href={`/contacts/${r.contact.id}`} prefetch={false} className="font-medium text-primary hover:underline">{r.contact.full_name}</Link> },
           { key: "phone", header: t.common.phone, cell: (r) => r.contact.phone_e164 ? <span className="ltr-nums">{r.contact.phone_e164}</span> : "—" },
           { key: "email", header: t.common.email, cell: (r) => r.contact.email ? <span dir="ltr" className="text-xs">{r.contact.email}</span> : "—" },
           ...(viewer.scopeCompanyIds.length > 1 ? [{ key: "company", header: t.common.company, cell: (r: NonNullable<typeof data>[number]) => companyName.get(r.company_id) }] : []),

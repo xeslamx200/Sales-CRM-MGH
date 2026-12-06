@@ -24,7 +24,7 @@ function InboxNumbers({ numbers, onChoose }: { numbers: readonly InboxNumber[]; 
         <SidebarMenuSubItem key={n.id}>
           <SidebarMenuSubButton asChild isActive={pathname === "/inbox" && chosen === n.id}
             className="h-auto rounded-lg py-1.5 text-sidebar-foreground/80 hover:bg-white/8 hover:text-white data-active:bg-white/10 data-active:text-white data-active:ring-1 data-active:ring-sidebar-primary/60">
-            <Link href={`/inbox?number=${n.id}`} onClick={onChoose} title={`${n.name} · ${n.phone}`}>
+            <Link href={`/inbox?number=${n.id}`} prefetch={false} onClick={onChoose} title={`${n.name} · ${n.phone}`}>
               <span className="flex min-w-0 flex-1 flex-col leading-tight">
                 <span className="truncate"><bdi>{n.name}</bdi></span>
                 <span className="truncate text-[11px] tabular-nums opacity-70"><bdi dir="ltr">{n.phone}</bdi></span>
@@ -89,7 +89,7 @@ export function AppSidebar({ access, unreadInbox, inboxNumbers = [], hiddenHrefs
               <SidebarMenuItem key={item.href}>
                 <SidebarMenuButton asChild isActive={isActive(item.href)} tooltip={item.label}
                   className="h-9 rounded-xl px-3 text-sidebar-foreground/85 hover:bg-white/8 hover:text-white data-[active=true]:bg-white/10 data-[active=true]:font-medium data-[active=true]:text-white data-[active=true]:ring-1 data-[active=true]:ring-sidebar-primary/60 data-[active=true]:shadow-[0_0_18px_rgba(249,200,70,0.12)] data-[active=true]:[&>svg]:text-sidebar-primary">
-                  <Link href={item.href} onClick={closeMobile}>
+                  <Link href={item.href} prefetch={false} onClick={closeMobile}>
                     <item.icon />
                     <span>{item.label}</span>
                   </Link>
@@ -110,7 +110,7 @@ export function AppSidebar({ access, unreadInbox, inboxNumbers = [], hiddenHrefs
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild className="h-16 justify-center hover:bg-transparent">
-              <Link href="/" aria-label={t.app.name} onClick={closeMobile}>
+              <Link href="/" prefetch={false} aria-label={t.app.name} onClick={closeMobile}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- the company's own logo (same-origin route) or the static default, transparent PNG */}
                 <img src={brandLogo?.src ?? "/mgh-logo.png"} alt={t.app.name} data-testid="sidebar-logo"
                   className={`h-12 w-auto max-w-full object-contain group-data-[collapsible=icon]:h-6 ${brandLogo?.plate ? "rounded-lg bg-white px-3 py-1" : ""}`} />

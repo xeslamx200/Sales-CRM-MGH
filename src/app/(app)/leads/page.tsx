@@ -106,7 +106,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             cell: (r) => (
               <div className="flex flex-col items-start">
                 <span className="flex flex-wrap items-center gap-1.5">
-                  <Link href={`/leads/${r.id}`} className="font-medium text-primary hover:underline">{r.title}</Link>
+                  <Link href={`/leads/${r.id}`} prefetch={false} className="font-medium text-primary hover:underline">{r.title}</Link>
                   {r.is_sandbox && <StatusBadge tone="warning">{t.common.sandbox}</StatusBadge>}
                 </span>
                 <span className="text-xs text-muted-foreground">

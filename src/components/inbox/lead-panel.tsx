@@ -38,7 +38,7 @@ export function LeadPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
           <Target className="size-4 text-muted-foreground" aria-hidden />
-          <Link href={`/leads/${lead.id}`} className="truncate font-medium text-primary hover:underline">{lead.title}</Link>
+          <Link href={`/leads/${lead.id}`} prefetch={false} className="truncate font-medium text-primary hover:underline">{lead.title}</Link>
           <StatusBadge tone={toneFor(lead.status)}>{t.enums.leadStatus[lead.status]}</StatusBadge>
           <StatusBadge tone={lead.autoCreated ? "info" : "neutral"}>{lead.autoCreated ? t.autoLeads.automatic : t.autoLeads.manual}</StatusBadge>
         </div>
