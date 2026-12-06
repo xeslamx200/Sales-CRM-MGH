@@ -51,6 +51,10 @@ select tests.eq((select count(*) from public.report_whatsapp_reach(tests.ref('al
 select tests.eq((select new_chats + follow_ups from public.report_whatsapp_reach(tests.ref('alpha'), (select d from r) - 3, (select d from r) - 1) where user_id = tests.uid('agent_a1')), null::bigint, 'another period is empty');
 select tests.eq((select (new_chats::text || '/' || follow_ups::text) from public.report_whatsapp_reach(tests.ref('alpha'), (select d from r) - 3, (select d from r) + 3) where user_id = tests.uid('agent_a1')), '2/1', 'a wider period gives the same counts');
 
+-- the day report's "replied to" follows the same idea: CRM answers of the employee + phone answers in his own chats (migration 1032)
+select tests.eq((select s->>'customers_replied' from jsonb_array_elements(public.report_daily_activity(tests.ref('alpha'), (select d from r))->'staff') s where (s->>'uid')::uuid = tests.uid('agent_a1')), '4', 'day report: agent 1 replied to 4 (3 of his chats incl. one from the phone, + one CRM answer in a chat of agent 2; the failed one does not count)');
+select tests.eq((select s->>'customers_replied' from jsonb_array_elements(public.report_daily_activity(tests.ref('alpha'), (select d from r))->'staff') s where (s->>'uid')::uuid = tests.uid('agent_a2')), '2', 'day report: agent 2 replied to 2 (his CRM answer in agent 1''s chat + the phone answer in his own)');
+
 select tests.login('agent_a1');
 select tests.eq((select count(*) from public.report_whatsapp_reach(tests.ref('alpha'), (select d from r), (select d from r))), 1::bigint, 'an employee sees only himself');
 select tests.login('agent_a2');
