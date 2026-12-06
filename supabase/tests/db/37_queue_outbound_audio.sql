@@ -23,6 +23,6 @@ select tests.throws(format($q$select * from public.queue_outbound(%L::uuid, gen_
 select tests.throws(format($q$select * from public.queue_outbound(%L::uuid, gen_random_uuid(), 'audio', null,
   jsonb_build_object('storage_path', 'outbound/%s/abc123/voice.ogg', 'mime_type', 'audio/ogg', 'filename', 'voice.ogg', 'size', 4000))$q$,
   tests.ref('aud_fresh'), tests.ref('aud_stale')), 'message.invalid_media', 'the file must belong to this conversation');
-select tests.throws($q$select * from public.queue_outbound(null, gen_random_uuid(), 'video', null, null)$q$, 'message.invalid_body', 'other types are still refused');
+select tests.throws($q$select * from public.queue_outbound(null, gen_random_uuid(), 'sticker', null, null)$q$, 'message.invalid_body', 'other types are still refused');
 select tests.logout();
 rollback;

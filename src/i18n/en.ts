@@ -596,6 +596,8 @@ export const en: Dictionary = {
     confirmTitleMany: "Confirm sending {count} files",
     confirmCaptionFirst: "Caption (optional) — sent with the first file only",
     removeFile: "Remove this file",
+    videoFormat: "The video must be MP4 or 3GP (WhatsApp does not take MOV). Convert it to MP4 and try again.",
+    videoTooLarge: "The video is larger than 16 MB, the most WhatsApp accepts. Compress or trim it and try again.",
     sendingProgress: "Sending {done} of {total}…",
     tooManyFiles: "At most {max} files at a time. Only the first {max} were taken.",
     partialSent: "{done} of {total} sent. The remaining files are still in the window so you can try again.",

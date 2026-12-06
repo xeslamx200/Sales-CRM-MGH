@@ -594,6 +594,8 @@ export const ar = {
     confirmTitleMany: "تأكيد إرسال {count} ملفات",
     confirmCaptionFirst: "تعليق (اختياري) — يُرسل مع الملف الأول فقط",
     removeFile: "إزالة هذا الملف",
+    videoFormat: "الفيديو لازم يكون بصيغة MP4 أو 3GP (واتساب لا يقبل MOV). حوّله إلى MP4 وحاول مرة أخرى.",
+    videoTooLarge: "الفيديو أكبر من 16 ميجابايت، وهو أقصى حجم يقبله واتساب. اضغطه أو قصّه وحاول مرة أخرى.",
     sendingProgress: "جارٍ إرسال {done} من {total}…",
     tooManyFiles: "الحد الأقصى {max} ملفات في المرة الواحدة. أُخذت أول {max} فقط.",
     partialSent: "أُرسل {done} من {total}. الملفات المتبقية ما زالت في النافذة لتعيد المحاولة.",

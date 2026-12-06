@@ -135,7 +135,7 @@ export async function uploadKapsoMedia(opts: {
   return { ok: false, code: (err.code ?? `http_${res.status}`).slice(0, 60), message: (err.message ?? `HTTP ${res.status}`).slice(0, MESSAGE_MAX), httpStatus: res.status };
 }
 
-export type KapsoMediaKind = "image" | "document" | "audio";
+export type KapsoMediaKind = "image" | "video" | "document" | "audio";
 
 /** Step 2: send an uploaded file to a customer known by phone number. Same outcome rules as text (never resent when unconfirmed). */
 export async function sendKapsoMedia(opts: {

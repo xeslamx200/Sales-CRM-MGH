@@ -22,7 +22,7 @@ export type TemplateOption = { name: string; language: string; body: string; par
 
 // Mirrors OUTBOUND_MEDIA in src/lib/whatsapp/graph.ts (the server re-checks).
 const ACCEPT = [
-  "image/*", "application/pdf", "text/plain", "application/msword",
+  "image/*", "video/mp4", "video/3gpp", "application/pdf", "text/plain", "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -105,6 +105,7 @@ export function MessageMedia({ messageId, media }: { messageId: string; media: M
 const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 const MAX_FILES = 10;
+const VIDEO_LIMIT = 16 * 1024 * 1024;   // WhatsApp takes videos up to 16 MB (MP4 / 3GP)
 type Staged = { id: string; file: File; url: string | null };
 
 /**
@@ -140,9 +141,13 @@ export function AttachButton({
     try {
       const items: Staged[] = [];
       for (const f of take) {
+        // WhatsApp takes MP4 / 3GP videos up to 16 MB: say so now, not after an upload (the server checks again)
+        if (f.type.startsWith("video/") && f.type !== "video/mp4" && f.type !== "video/3gpp") { toast.error(`${f.name}: ${t.inbox.videoFormat}`); continue; }
+        if (f.type.startsWith("video/") && f.size > VIDEO_LIMIT) { toast.error(`${f.name}: ${t.inbox.videoTooLarge}`); continue; }
         const file = await prepareFile(f);
-        items.push({ id: crypto.randomUUID(), file, url: file.type.startsWith("image/") ? URL.createObjectURL(file) : null });
+        items.push({ id: crypto.randomUUID(), file, url: file.type.startsWith("image/") || file.type.startsWith("video/") ? URL.createObjectURL(file) : null });
       }
+      if (items.length === 0) return;
       if (live.current.length === 0) setText(caption);
       setStaged((cur) => [...cur, ...items]);
     } finally {
@@ -201,7 +206,10 @@ export function AttachButton({
           <ul className={many ? "grid max-h-72 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3" : "flex flex-col gap-2"}>
             {staged.map((s) => (
               <li key={s.id} className="relative" data-testid="attach-preview">
-                {s.url ? (
+                {s.url && s.file.type.startsWith("video/") ? (
+                  <video src={s.url} controls preload="metadata" muted playsInline aria-label={s.file.name}
+                    className={many ? "aspect-square w-full rounded-lg border bg-black object-contain" : "max-h-72 w-full rounded-lg border bg-black object-contain"} />
+                ) : s.url ? (
                   // eslint-disable-next-line @next/next/no-img-element -- local preview of the picked file (blob URL)
                   <img src={s.url} alt={s.file.name} className={many ? "aspect-square w-full rounded-lg border bg-muted object-cover" : "max-h-72 w-full rounded-lg border bg-muted object-contain"} />
                 ) : (
