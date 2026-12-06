@@ -1794,6 +1794,16 @@ isOneToOne: false
 "report_daily_activity":
 { Args: { "p_company_id": string,"p_day": string }; Returns: Json
                            },
+"report_whatsapp_work":
+{ Args: { "p_company_id": string,"p_from": string,"p_to": string }; Returns: {
+              "both_ways": number,"chats": number,"crm_only": number,"customer_msgs": number,"first_at": string | null,"follow_ups": number,"fu_both": number,"fu_crm_only": number,"fu_phone_only": number,"last_at": string | null,"msgs_crm": number,"msgs_phone": number,"new_both": number,"new_chats": number,"new_crm_only": number,"new_phone_only": number,"phone_only": number,"user_id": string
+            }[]
+                           },
+"report_whatsapp_work_chats":
+{ Args: { "p_company_id": string,"p_from": string,"p_to": string }; Returns: {
+              "conversation_id": string,"customer": string,"customer_msgs": number,"first_at": string | null,"is_new": boolean,"last_at": string | null,"msgs_crm": number,"msgs_phone": number,"user_id": string
+            }[]
+                           },
 "report_whatsapp_reach":
 { Args: { "p_company_id": string,"p_from": string,"p_to": string }; Returns: {
               "follow_ups": number,"new_chats": number,"user_id": string

@@ -17,16 +17,19 @@ type Staff = Record<
   | "status_changes" | "interested" | "calls" | "other_activities" | "tasks_created" | "tasks_completed" | "tasks_overdue" | "bookings" | "payments", number>
   & {
     uid: string; name: string; role: string | null; first_seen: string | null; last_seen: string | null; active_seconds: number | null; sessions: number | null;
-    reach_new?: number; reach_follow_ups?: number;
+    work?: Work | null;
     first_action: string | null; last_action: string | null; avg_reply_seconds: number | null; median_reply_seconds: number | null;
     bookings_amounts: Money; collected_confirmed: Money; collected_pending: Money;
   };
+type Work = Record<"chats" | "new_chats" | "follow_ups" | "crm_only" | "phone_only" | "both_ways" | "new_crm_only" | "new_phone_only" | "new_both" | "fu_crm_only" | "fu_phone_only" | "fu_both"
+  | "msgs_crm" | "msgs_phone" | "customer_msgs", number> & { first_at: string | null; last_at: string | null };
+type WorkChat = { user_id: string; conversation_id: string; customer: string; is_new: boolean; msgs_crm: number; msgs_phone: number; customer_msgs: number; first_at: string | null; last_at: string | null };
 type Waiting = { conversation_id: string; customer: string; last_at: string; owner: string | null };
 type Event = {
   user_id: string; ts: string; kind: string; lead_id: string | null; booking_id: string | null; conversation_id: string | null; contact_id: string | null; customer: string | null;
   meta: { count?: number; from?: string; to?: string; type?: string; note?: string | null; title?: string; amount?: number; currency?: string; reason?: string };
 };
-export type DailyReport = { summary: Summary; staff: Staff[]; waiting: Waiting[]; timeline: Event[] };
+export type DailyReport = { summary: Summary; staff: Staff[]; waiting: Waiting[]; timeline: Event[]; work_chats?: WorkChat[] };
 
 export type DailyProps = { day: string; today: string; tz: string; now: string; t: Dictionary; locale: Locale };
 
@@ -119,6 +122,12 @@ export function DailyActivityView({ report: r, ...props }: DailyProps & { report
     return e.length === 0 ? "—" : e.map(([cur, amt]) => <span key={cur} className="block whitespace-nowrap">{formatCurrency(Number(amt), cur, locale)}</span>);
   };
   const hasMoney = (j: Money) => Object.keys(j ?? {}).length > 0;
+  const chatsBy = new Map<string, WorkChat[]>();
+  for (const c of r.work_chats ?? []) chatsBy.set(c.user_id, [...(chatsBy.get(c.user_id) ?? []), c]);
+  // "system" = only CRM messages, "phone" = only phone messages, "both" = the employee used both in that chat
+  const split = (sys: number, phone: number, both: number) => (
+    <>{d.channelSystem} <b className="ltr-nums text-foreground">{n(sys)}</b> · {d.channelPhone} <b className="ltr-nums text-foreground">{n(phone)}</b> · {d.channelBoth} <b className="ltr-nums text-foreground">{n(both)}</b></>
+  );
   const byUser = new Map<string, Event[]>();
   for (const e of r.timeline) byUser.set(e.user_id, [...(byUser.get(e.user_id) ?? []), e]);
   const labels = d.events as Record<string, string>;
@@ -137,7 +146,7 @@ export function DailyActivityView({ report: r, ...props }: DailyProps & { report
   const href = (e: Event) => (e.booking_id ? `/bookings/${e.booking_id}` : e.lead_id ? `/leads/${e.lead_id}` : e.conversation_id ? `/inbox?c=${e.conversation_id}` : e.contact_id ? `/contacts/${e.contact_id}` : null);
 
   // who did anything (used the CRM, recorded something, or has customers who wrote), the busiest first; everybody else in one line
-  const active = r.staff.filter((p) => p.first_seen || p.actions > 0 || p.customers_wrote > 0 || p.bookings > 0 || p.payments > 0);
+  const active = r.staff.filter((p) => p.first_seen || p.actions > 0 || p.customers_wrote > 0 || p.bookings > 0 || p.payments > 0 || (p.work?.chats ?? 0) > 0);
   const idle = r.staff.filter((p) => !active.includes(p));
   const online = (p: Staff) => day === today && !!p.last_seen && Date.parse(now) - Date.parse(p.last_seen) < 3 * 60_000;
   const waitingRow = (w: Waiting) => (
@@ -204,6 +213,8 @@ export function DailyActivityView({ report: r, ...props }: DailyProps & { report
           <div className="grid items-start gap-3 lg:grid-cols-2">
             {active.map((p) => {
               const events = byUser.get(p.uid) ?? [];
+              const w = p.work;
+              const mine = chatsBy.get(p.uid) ?? [];
               return (
                 <article key={p.uid} id={`emp-${p.uid}`} className={cn(panel, "flex flex-col gap-3 p-4")} aria-label={p.name}>
                   <header className="flex items-center gap-3">
@@ -223,9 +234,52 @@ export function DailyActivityView({ report: r, ...props }: DailyProps & { report
                     <div><p className="text-xs text-muted-foreground">{d.activeTime}</p><p className="ltr-nums text-sm font-semibold">{p.first_seen ? dur(p.active_seconds) : "—"}</p></div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#e8f6ec]/60 px-3 py-2 text-center" data-testid="whatsapp-reach">
-                    <div><p className="text-xs text-muted-foreground">{d.reachNew}</p><p className="ltr-nums text-lg font-semibold text-emerald-700">{n(p.reach_new ?? 0)}</p></div>
-                    <div><p className="text-xs text-muted-foreground">{d.reachFollowUps}</p><p className="ltr-nums text-lg font-semibold">{n(p.reach_follow_ups ?? 0)}</p></div>
+                  <div className="flex flex-col gap-2 rounded-xl bg-[#e8f6ec]/60 px-3 py-2.5" data-testid="whatsapp-work">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-sm font-semibold">{d.workChats}</p>
+                      <p className="ltr-nums text-2xl font-semibold">{n(w?.chats ?? 0)}</p>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{split(w?.crm_only ?? 0, w?.phone_only ?? 0, w?.both_ways ?? 0)}</p>
+                    <div className="grid grid-cols-2 gap-2 text-center">
+                      <div className="rounded-lg bg-card/70 p-2">
+                        <p className="text-xs text-muted-foreground">{d.reachNew}</p>
+                        <p className="ltr-nums text-lg font-semibold text-emerald-700">{n(w?.new_chats ?? 0)}</p>
+                        <p className="text-[11px] leading-tight text-muted-foreground">{split(w?.new_crm_only ?? 0, w?.new_phone_only ?? 0, w?.new_both ?? 0)}</p>
+                      </div>
+                      <div className="rounded-lg bg-card/70 p-2">
+                        <p className="text-xs text-muted-foreground">{d.reachFollowUps}</p>
+                        <p className="ltr-nums text-lg font-semibold">{n(w?.follow_ups ?? 0)}</p>
+                        <p className="text-[11px] leading-tight text-muted-foreground">{split(w?.fu_crm_only ?? 0, w?.fu_phone_only ?? 0, w?.fu_both ?? 0)}</p>
+                      </div>
+                    </div>
+                    <dl className="divide-y text-xs">
+                      <div className="flex justify-between gap-2 py-1"><dt className="text-muted-foreground">{d.workMsgsSent}</dt>
+                        <dd className="text-end"><b className="ltr-nums text-sm">{n((w?.msgs_crm ?? 0) + (w?.msgs_phone ?? 0))}</b> <span className="text-muted-foreground">({d.channelSystem} <span className="ltr-nums">{n(w?.msgs_crm ?? 0)}</span> · {d.channelPhone} <span className="ltr-nums">{n(w?.msgs_phone ?? 0)}</span>)</span></dd></div>
+                      <div className="flex justify-between gap-2 py-1"><dt className="text-muted-foreground">{d.workMsgsCustomers}</dt><dd className="ltr-nums font-semibold">{n(w?.customer_msgs ?? 0)}</dd></div>
+                      <div className="flex justify-between gap-2 py-1"><dt className="text-muted-foreground">{d.workFirstLast}</dt><dd className="ltr-nums font-semibold">{time(w?.first_at)} – {time(w?.last_at)}</dd></div>
+                    </dl>
+                    {mine.length > 0 && (
+                      <details className="group/chats">
+                        <summary className="flex cursor-pointer list-none items-center justify-center gap-1 rounded-lg border bg-card/70 py-1 text-xs font-medium text-primary hover:bg-card">
+                          {d.chatsDetail} <span className="ltr-nums text-muted-foreground">({n(mine.length)})</span><ChevronDown className="size-3.5 transition group-open/chats:rotate-180" />
+                        </summary>
+                        <ul className="mt-2 max-h-80 divide-y overflow-y-auto rounded-lg bg-card/70 text-xs">
+                          {mine.map((c) => (
+                            <li key={c.conversation_id} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                              <div className="min-w-0">
+                                <Link href={`/inbox?c=${c.conversation_id}`} prefetch={false} className="block truncate font-medium hover:text-primary hover:underline" dir="auto">{c.customer}</Link>
+                                <p className="text-muted-foreground">
+                                  <span className={cn("me-1.5 rounded-full px-1.5 py-px font-medium", c.is_new ? "bg-[#e8f6ec] text-emerald-700" : "bg-primary/10 text-primary")}>{c.is_new ? d.badgeNew : d.badgeFollowUp}</span>
+                                  {d.channelSystem} <span className="ltr-nums">{n(c.msgs_crm)}</span> · {d.channelPhone} <span className="ltr-nums">{n(c.msgs_phone)}</span>
+                                </p>
+                              </div>
+                              <span className="ltr-nums shrink-0 text-muted-foreground">{time(c.last_at)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                    <p className="text-[11px] leading-snug text-muted-foreground">{d.workNote}</p>
                   </div>
 
                   <div className="grid grid-cols-4 gap-2 text-center">
