@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { FileText, Loader2, Paperclip, Send } from "lucide-react";
+import { FileText, Loader2, Paperclip, Plus, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,9 +104,13 @@ export function MessageMedia({ messageId, media }: { messageId: string; media: M
 
 const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
+const MAX_FILES = 10;
+type Staged = { id: string; file: File; url: string | null };
+
 /**
- * Pick a file → a confirmation window shows it (picture preview, or name and size) with the customer and the company number it will go from
- * → only after "Send" it is uploaded straight to private Storage and sent, with the text of the window as caption. Cancelling uploads nothing.
+ * Pick one or SEVERAL files → a confirmation window shows them (picture previews, or name and size) with the customer and the company number
+ * they will go from → only after "Send" they are uploaded straight to private Storage and sent one after the other, the text of the window as the
+ * caption of the first one. Cancelling uploads nothing. If one fails, the ones before it are already sent and the rest stay in the window.
  */
 export function AttachButton({
   conversationId, caption, disabled, onSent, recipient, fromNumber,
@@ -114,90 +118,124 @@ export function AttachButton({
   const { t } = useI18n();
   const input = useRef<HTMLInputElement>(null);
   const [preparing, setPreparing] = useState(false);
-  const [staged, setStaged] = useState<{ file: File; url: string | null } | null>(null);
+  const [staged, setStaged] = useState<Staged[]>([]);
   const [text, setText] = useState("");
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [pending, start] = useTransition();
+  const live = useRef<Staged[]>([]);
+  useEffect(() => { live.current = staged; }, [staged]);
 
-  // the preview URL of a picture is released when the window closes
-  useEffect(() => {
-    const url = staged?.url;
-    return () => { if (url) URL.revokeObjectURL(url); };
-  }, [staged]);
+  // the preview URL of a picture is released when its file leaves the window (and when the component goes away)
+  const release = (items: Staged[]) => { for (const i of items) if (i.url) URL.revokeObjectURL(i.url); };
+  useEffect(() => () => release(live.current), []);
+  const clear = () => { release(live.current); setStaged([]); };
+  const drop = (id: string) => setStaged((cur) => { release(cur.filter((i) => i.id === id)); return cur.filter((i) => i.id !== id); });
 
-  const pick = async (picked: File) => {
+  const pick = async (picked: File[]) => {
+    const room = MAX_FILES - live.current.length;
+    const take = picked.slice(0, Math.max(0, room));
+    if (picked.length > take.length) toast.error(fmt(t.inbox.tooManyFiles, { max: MAX_FILES }));
+    if (take.length === 0) return;
     setPreparing(true);
     try {
-      const file = await prepareFile(picked);
-      setStaged({ file, url: file.type.startsWith("image/") ? URL.createObjectURL(file) : null });
-      setText(caption);
+      const items: Staged[] = [];
+      for (const f of take) {
+        const file = await prepareFile(f);
+        items.push({ id: crypto.randomUUID(), file, url: file.type.startsWith("image/") ? URL.createObjectURL(file) : null });
+      }
+      if (live.current.length === 0) setText(caption);
+      setStaged((cur) => [...cur, ...items]);
     } finally {
       setPreparing(false);
     }
   };
 
   const send = () => {
-    if (!staged) return;
-    const { file } = staged;
+    const batch = [...staged];
+    if (batch.length === 0) return;
     start(async () => {
-      const prep = await prepareMediaUpload({ conversationId, filename: file.name, mimeType: file.type, size: file.size });
-      if (!prep.ok) {
-        toast.error(prep.error);
-        return;
+      let done = 0;
+      setProgress({ done, total: batch.length });
+      for (const item of batch) {
+        const { file } = item;
+        const prep = await prepareMediaUpload({ conversationId, filename: file.name, mimeType: file.type, size: file.size });
+        if (!prep.ok) { toast.error(prep.error); break; }
+        const { error } = await (await createBrowserSupabase()).storage.from("whatsapp-media").uploadToSignedUrl(prep.data.path, prep.data.token, file, { contentType: file.type });
+        if (error) {
+          console.error("[upload]", error);
+          toast.error(`${t.inbox.uploadFailed} (${error.message})`);
+          break;
+        }
+        const res = await sendMedia({
+          conversationId, path: prep.data.path, mimeType: file.type, filename: file.name,
+          caption: done === 0 ? text.trim() || null : null, clientRequestId: crypto.randomUUID(),
+        });
+        if (!res.ok) { toast.error(res.error); break; }   // nothing was sent for this file: it stays in the window
+        drop(item.id);
+        done++;
+        setProgress({ done, total: batch.length });
+        if (res.data.status === "failed") { toast.error(t.inbox.sendFailed); break; }
       }
-      const { error } = await (await createBrowserSupabase()).storage.from("whatsapp-media").uploadToSignedUrl(prep.data.path, prep.data.token, file, { contentType: file.type });
-      if (error) {
-        console.error("[upload]", error);
-        toast.error(`${t.inbox.uploadFailed} (${error.message})`);
-        return;
-      }
-      const res = await sendMedia({
-        conversationId, path: prep.data.path, mimeType: file.type, filename: file.name,
-        caption: text.trim() || null, clientRequestId: crypto.randomUUID(),
-      });
-      if (!res.ok) {
-        toast.error(res.error);   // the window stays open: nothing was sent, the person can try again or cancel
-        return;
-      }
-      setStaged(null);
-      if (res.data.status === "failed") toast.error(t.inbox.sendFailed);
-      else onSent();
+      setProgress(null);
+      if (done > 0) onSent();
+      if (done > 0 && done < batch.length) toast.message(fmt(t.inbox.partialSent, { done, total: batch.length }));
+      if (done === batch.length) setText("");
     });
   };
 
+  const many = staged.length > 1;
   return (
     <>
-      <input ref={input} type="file" accept={ACCEPT.join(",")} className="sr-only" aria-label={t.inbox.attach} data-testid="attach-input"
-        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+      <input ref={input} type="file" multiple accept={ACCEPT.join(",")} className="sr-only" aria-label={t.inbox.attach} data-testid="attach-input"
+        onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) void pick(fs); }} />
       <Button type="button" variant="ghost" size="icon" disabled={disabled || preparing || pending} aria-label={t.inbox.attach}
         onClick={() => input.current?.click()}>
         {preparing ? <Loader2 className="animate-spin" /> : <Paperclip />}
       </Button>
-      <Dialog open={staged !== null} onOpenChange={(open) => { if (!open && !pending) setStaged(null); }}>
+      <Dialog open={staged.length > 0} onOpenChange={(open) => { if (!open && !pending) clear(); }}>
         <DialogContent data-testid="attach-confirm" showCloseButton={!pending}>
           <DialogHeader>
-            <DialogTitle>{t.inbox.confirmSendTitle}</DialogTitle>
+            <DialogTitle>{many ? fmt(t.inbox.confirmTitleMany, { count: staged.length }) : t.inbox.confirmSendTitle}</DialogTitle>
             <DialogDescription>{fmt(t.inbox.confirmSendTo, { name: recipient, number: fromNumber })}</DialogDescription>
           </DialogHeader>
-          {staged && (staged.url ? (
-            // eslint-disable-next-line @next/next/no-img-element -- local preview of the picked file (blob URL)
-            <img src={staged.url} alt={staged.file.name} className="max-h-72 w-full rounded-lg border bg-muted object-contain" data-testid="attach-preview" />
-          ) : (
-            <div className="flex items-center gap-3 rounded-lg border bg-muted/50 px-3 py-3" data-testid="attach-preview">
-              <FileText className="size-8 shrink-0 text-primary" />
-              <div className="min-w-0">
-                <p className="truncate font-medium" dir="auto">{staged.file.name}</p>
-                <p className="text-xs text-muted-foreground">{fileSize(staged.file.size)}</p>
-              </div>
-            </div>
-          ))}
+          <ul className={many ? "grid max-h-72 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3" : "flex flex-col gap-2"}>
+            {staged.map((s) => (
+              <li key={s.id} className="relative" data-testid="attach-preview">
+                {s.url ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- local preview of the picked file (blob URL)
+                  <img src={s.url} alt={s.file.name} className={many ? "aspect-square w-full rounded-lg border bg-muted object-cover" : "max-h-72 w-full rounded-lg border bg-muted object-contain"} />
+                ) : (
+                  <div className="flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-3">
+                    <FileText className="size-7 shrink-0 text-primary" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium" dir="auto">{s.file.name}</p>
+                      <p className="text-xs text-muted-foreground">{fileSize(s.file.size)}</p>
+                    </div>
+                  </div>
+                )}
+                {!pending && (
+                  <button type="button" onClick={() => drop(s.id)} aria-label={t.inbox.removeFile} title={t.inbox.removeFile}
+                    className="absolute end-1 top-1 inline-flex size-6 items-center justify-center rounded-full bg-background/90 text-foreground shadow ring-1 ring-foreground/20 hover:bg-background">
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {staged.length < MAX_FILES && !pending && (
+            <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => input.current?.click()} data-testid="attach-add-more">
+              <Plus />{t.inbox.attach}
+            </Button>
+          )}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="attach-caption">{t.inbox.confirmCaption}</Label>
+            <Label htmlFor="attach-caption">{many ? t.inbox.confirmCaptionFirst : t.inbox.confirmCaption}</Label>
             <Textarea id="attach-caption" value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={1024} dir="auto" disabled={pending} />
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={pending} onClick={() => setStaged(null)} data-testid="attach-cancel">{t.common.cancel}</Button>
-            <Button type="button" disabled={pending} onClick={send} data-testid="attach-confirm-send">
-              {pending ? <Loader2 className="animate-spin" /> : <Send className="rtl:-scale-x-100" />}{t.inbox.confirmSend}
+            {progress && <p className="me-auto self-center text-sm text-muted-foreground" role="status">{fmt(t.inbox.sendingProgress, progress)}</p>}
+            <Button type="button" variant="outline" disabled={pending} onClick={clear} data-testid="attach-cancel">{t.common.cancel}</Button>
+            <Button type="button" disabled={pending || staged.length === 0} onClick={send} data-testid="attach-confirm-send">
+              {pending ? <Loader2 className="animate-spin" /> : <Send className="rtl:-scale-x-100" />}{many ? fmt(t.inbox.confirmSendMany, { count: staged.length }) : t.inbox.confirmSend}
             </Button>
           </DialogFooter>
         </DialogContent>
