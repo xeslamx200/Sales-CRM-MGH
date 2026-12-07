@@ -33,7 +33,7 @@ select tests.login('super');
 select tests.throws($q$select public.edit_workshop_booking((select b from r), 1200, 'EGP', 'full', null, '  ')$q$, 'booking.edit_reason_required', 'the reason is mandatory');
 select tests.throws($q$select public.edit_workshop_booking((select b from r), 0, 'EGP', 'full', null, 'wrong price')$q$, 'booking.invalid_price', 'zero price refused');
 select tests.throws($q$select public.edit_workshop_booking((select b from r), 1200.555, 'EGP', 'full', null, 'wrong price')$q$, 'booking.invalid_price', 'two decimals at most');
-select tests.throws($q$select public.edit_workshop_booking((select b from r), 1200, 'USD', 'full', null, 'wrong currency')$q$, 'booking.edit_currency_locked', 'the currency is locked once a payment exists');
+select tests.throws($q$select public.edit_workshop_booking((select b from r), 1200, 'USD', 'full', null, 'wrong currency')$q$, 'payment.rate_unavailable', 'with payments, a new currency needs a rate (migration 1034)');
 select tests.throws($q$select public.edit_workshop_booking((select b from r), 1200, 'EGP', 'deposit', null, 'deposit')$q$, 'booking.invalid_reminder', 'a deposit needs a reminder day');
 select tests.throws($q$select public.edit_workshop_booking((select b from r), 1200, 'EGP', 'full', current_date + 3, 'x full')$q$, 'booking.invalid_value', 'a full payment has no reminder day');
 -- the correction

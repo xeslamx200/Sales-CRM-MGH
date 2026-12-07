@@ -158,6 +158,7 @@ export async function editBooking(input: EditBookingInput): Promise<ActionResult
     const refresh = () => { revalidatePath("/bookings"); revalidatePath(`/bookings/${d.bookingId}`); revalidatePath("/customer-payments"); revalidatePath("/payments"); revalidatePath("/"); };
     try {
       if (!bookingSame) {
+        if (bk != null && String(bk.currency).trim() !== d.currency.toUpperCase()) await currentRates();   // the payments move to the new currency at today's rate (at most 48 h old)
         check(await supabase.rpc("edit_workshop_booking", {
           p_id: d.bookingId, p_price: d.price as number, p_currency: d.currency.toUpperCase(), p_payment_mode: d.paymentMode,
           // the function has no default for the reminder day: leaving it out makes PostgREST look for a different function, so an empty day is sent as null

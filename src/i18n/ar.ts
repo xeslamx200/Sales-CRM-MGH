@@ -1070,7 +1070,7 @@ export const ar = {
     editHistoryBooking: "الحجز",
     editHistoryPayment: "دفعة",
     historyBy: "بواسطة",
-    currencyLockedNote: "العملة مقفلة لأن على الحجز دفعات.",
+    currencyChangeNote: "تغيير العملة هيغيّر عملة كل دفعات الحجز كمان بنفس الأرقام (تصحيح غلطة، مش تحويل)، والمبلغ بالجنيه يتحسب بسعر الصرف النهارده.",
     paymentMode: "طريقة الدفع",
     payFull: "دفع المبلغ كاملًا",
     payDeposit: "عربون (والباقي لاحقًا)",

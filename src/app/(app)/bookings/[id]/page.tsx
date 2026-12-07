@@ -102,7 +102,7 @@ export default async function BookingPage({ params }: PageProps<"/bookings/[id]"
               {remainingToPay > 0 && <RecordPaymentDialog bookingId={id} currency={cur} today={today} />}
               <CancelBookingDialog bookingId={id} />
               {mayEdit && own?.created_by && <ReassignBookingDialog bookingId={id} currentOwnerId={own.created_by} options={ownerOptions} />}
-              {mayEdit && <EditBookingDialog bookingId={id} price={Number(r.list_price)} currency={cur} paymentMode={own?.payment_mode === "deposit" ? "deposit" : "full"} remindOn={own?.remind_on ?? ""} currencyLocked={hasMoney} payments={editablePayments} />}
+              {mayEdit && <EditBookingDialog bookingId={id} price={Number(r.list_price)} currency={cur} paymentMode={own?.payment_mode === "deposit" ? "deposit" : "full"} remindOn={own?.remind_on ?? ""} hasPayments={hasMoney} payments={editablePayments} />}
             </div>
           )}
           {awaiting && (
@@ -112,7 +112,7 @@ export default async function BookingPage({ params }: PageProps<"/bookings/[id]"
                 {mayApprove && <ApproveBookingDialog bookingId={id} />}
                 <RejectBookingDialog bookingId={id} />
                 {mayEdit && own?.created_by && <ReassignBookingDialog bookingId={id} currentOwnerId={own.created_by} options={ownerOptions} />}
-              {mayEdit && <EditBookingDialog bookingId={id} price={Number(r.list_price)} currency={cur} paymentMode={own?.payment_mode === "deposit" ? "deposit" : "full"} remindOn={own?.remind_on ?? ""} currencyLocked={hasMoney} payments={editablePayments} />}
+              {mayEdit && <EditBookingDialog bookingId={id} price={Number(r.list_price)} currency={cur} paymentMode={own?.payment_mode === "deposit" ? "deposit" : "full"} remindOn={own?.remind_on ?? ""} hasPayments={hasMoney} payments={editablePayments} />}
               </div>
             </div>
           )}

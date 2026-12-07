@@ -213,19 +213,19 @@ export function ApproveDiscountDialog({ requestId, compact }: { requestId: strin
 export type EditablePayment = { id: string; amount: number; status: string; paidOn: string };
 
 /** Super admin: correct the price, currency, payment mode, reminder day AND the amounts paid of an open booking (one reason; the history keeps before / after). */
-export function EditBookingDialog({ bookingId, price, currency, paymentMode, remindOn, currencyLocked, payments }: {
-  bookingId: string; price: number; currency: string; paymentMode: "full" | "deposit"; remindOn: string; currencyLocked: boolean; payments: EditablePayment[];
+export function EditBookingDialog({ bookingId, price, currency, paymentMode, remindOn, hasPayments, payments }: {
+  bookingId: string; price: number; currency: string; paymentMode: "full" | "deposit"; remindOn: string; hasPayments: boolean; payments: EditablePayment[];
 }) {
   const { t } = useI18n();
   return (
     <FormDialog trigger={<Button size="sm" variant="outline" data-testid="edit-booking"><Pencil />{t.bookings.editBooking}</Button>} title={t.bookings.editBooking} description={t.bookings.editBookingHint}>
-      {(close) => <EditBookingForm bookingId={bookingId} price={price} currency={currency} paymentMode={paymentMode} remindOn={remindOn} currencyLocked={currencyLocked} payments={payments} onDone={close} />}
+      {(close) => <EditBookingForm bookingId={bookingId} price={price} currency={currency} paymentMode={paymentMode} remindOn={remindOn} hasPayments={hasPayments} payments={payments} onDone={close} />}
     </FormDialog>
   );
 }
 
-function EditBookingForm({ bookingId, price, currency, paymentMode, remindOn, currencyLocked, payments, onDone }: {
-  bookingId: string; price: number; currency: string; paymentMode: "full" | "deposit"; remindOn: string; currencyLocked: boolean; payments: EditablePayment[]; onDone: () => void;
+function EditBookingForm({ bookingId, price, currency, paymentMode, remindOn, hasPayments, payments, onDone }: {
+  bookingId: string; price: number; currency: string; paymentMode: "full" | "deposit"; remindOn: string; hasPayments: boolean; payments: EditablePayment[]; onDone: () => void;
 }) {
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -238,13 +238,14 @@ function EditBookingForm({ bookingId, price, currency, paymentMode, remindOn, cu
     onSuccess: () => { onDone(); router.refresh(); },
   });
   const mode = form.watch("paymentMode");
+  const newCurrency = form.watch("currency");
   return (
     <form onSubmit={submit} noValidate>
       <FieldGroup>
         <FormError message={form.formState.errors.root?.message} />
         <TextField control={form.control} name="price" label={t.bookings.priceTotalFull} inputMode="decimal" dir="ltr" />
-        <SelectField control={form.control} name="currency" label={t.bookings.currency} disabled={currencyLocked} options={WORKSHOP_CURRENCIES.map((c) => ({ value: c, label: c }))} />
-        {currencyLocked && <p className="text-xs text-muted-foreground">{t.bookings.currencyLockedNote}</p>}
+        <SelectField control={form.control} name="currency" label={t.bookings.currency} options={WORKSHOP_CURRENCIES.map((c) => ({ value: c, label: c }))} />
+        {hasPayments && newCurrency !== currency && <p className="rounded-md bg-warning/10 px-3 py-2 text-xs" data-testid="edit-booking-currency-note">{t.bookings.currencyChangeNote}</p>}
         <SelectField control={form.control} name="paymentMode" label={t.bookings.paymentMode} options={[{ value: "full", label: t.bookings.payFull }, { value: "deposit", label: t.bookings.payDeposit }]} />
         {mode === "deposit" && <SingleDateField control={form.control} name="remindOn" label={t.bookings.remindOn} description={t.bookings.remindHint} />}
         {payments.length === 0 && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground" data-testid="edit-booking-no-payments">{t.bookings.editNoPayments}</p>}

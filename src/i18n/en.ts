@@ -1088,7 +1088,7 @@ export const en: Dictionary = {
     editHistoryBooking: "Booking",
     editHistoryPayment: "Payment",
     historyBy: "by",
-    currencyLockedNote: "The currency is locked because the booking has payments.",
+    currencyChangeNote: "Changing the currency also changes the currency of all this booking's payments, with the same numbers (a correction, not a conversion); the EGP amount uses today's rate.",
     paymentMode: "Payment",
     payFull: "Paid in full",
     payDeposit: "Deposit (the rest later)",
