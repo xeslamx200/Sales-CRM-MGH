@@ -7,7 +7,7 @@ import { copyMediaFiles, MEDIA_TYPES } from "@/server/whatsapp/history-sync";
 import type { Json } from "@/types/database";
 
 /**
- * "Look up a WhatsApp number" (inbox, admins): for every WhatsApp number of the caller's companies, find the customer's chat in the CRM; on a real
+ * "Look up a WhatsApp number" (inbox, admins and sales managers): for every WhatsApp number of the caller's companies, find the customer's chat in the CRM; on a real
  * Kapso number, also read the customer's messages from Kapso (what Kapso received, including the history synced from the WhatsApp Business app when
  * the number was connected), store the ones the CRM does not have through public.kapso_import_history (migration 997: no lead, no notification, unread
  * counters untouched, a new chat stays unassigned) and copy their files (no videos). Running it again is safe: nothing is stored twice.

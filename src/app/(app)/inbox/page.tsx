@@ -46,8 +46,8 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
     next.set("msgs", String(n));
     return `/inbox?${next.toString()}`;
   };
-  // "Look up a WhatsApp number": super admin, or the admin of at least one company (the action checks it again)
-  const canLookup = viewer.isSuperAdmin || viewer.companies.some((c) => c.role === "company_admin");
+  // "Look up a WhatsApp number": super admin, or a company admin / sales manager of at least one company (the action checks it again)
+  const canLookup = viewer.isSuperAdmin || viewer.companies.some((c) => c.role === "company_admin" || c.role === "sales_manager");
   const tz = viewer.activeCompany?.timezone ?? viewer.companies[0]?.timezone ?? "UTC";
 
   // RLS decides which conversations exist for this user (number grants,
