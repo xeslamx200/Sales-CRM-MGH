@@ -77,6 +77,7 @@ const MESSAGES: Record<string, { ar: string; en: string }> = {
   "whatsapp.outbound_requires_active": { ar: "لتفعيل الإرسال يجب أن تكون حالة الرقم «مفعّل».", en: "Sending can only be switched on for an active number." },
   "payment.invalid_rates": { ar: "أسعار الصرف غير صالحة. تأكد من الأرقام وحاول مرة أخرى.", en: "The exchange rates are not valid. Check the figures and try again." },
   "settings.invalid_widget": { ar: "قسم غير معروف في لوحة التحكم.", en: "Unknown dashboard section." },
+  "lookup.invalid_phone": { ar: "اكتب رقم صحيح: رقم مصري يبدأ بـ 01، أو الرقم بكود الدولة (مثل +974 أو +20).", en: "Type a valid number: an Egyptian mobile starting with 01, or the number with its country code (e.g. +974 or +20)." },
   "sync.invalid_date": { ar: "اختر يومًا صحيحًا في الماضي.", en: "Choose a valid day in the past." },
   "workshop.sharing_name_conflict": { ar: "لا يمكن تغيير الاسم: توجد ورشة بنفس الاسم في الشركة المرتبطة. اختر اسمًا آخر.", en: "Can't use this name: a workshop with the same name already exists in the linked company. Choose another name." },
   "people.not_member": { ar: "هذا الشخص ليس عضوًا في هذه الشركة.", en: "This person is not a member of this company." },

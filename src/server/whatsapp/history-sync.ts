@@ -19,7 +19,7 @@ import type { Json } from "@/types/database";
 
 const KAPSO = process.env.KAPSO_PLATFORM_URL ?? "https://api.kapso.ai";   // overridable only for the local test harness
 const STEP_MS = 10_000;
-const MEDIA_TYPES = new Set(["image", "audio", "sticker", "document"]);
+export const MEDIA_TYPES = new Set(["image", "audio", "sticker", "document"]);
 const MEDIA_MAX_BYTES = 16 * 1024 * 1024;
 
 export type NumberProgress = {
@@ -49,7 +49,7 @@ export async function startSync(fromDay: string, from: number): Promise<SyncStat
 
 type Page = { data: Record<string, unknown>[]; next: string | null; retryAfter?: number };
 
-async function listPage(apiKey: string, pn: string, cursor: string | null, media: boolean): Promise<Page> {
+export async function listPage(apiKey: string, pn: string, cursor: string | null, media: boolean): Promise<Page> {
   const u = new URL(`${KAPSO}/platform/v1/whatsapp/messages`);
   u.searchParams.set("phone_number_id", pn);
   u.searchParams.set("limit", "100");
@@ -62,6 +62,37 @@ async function listPage(apiKey: string, pn: string, cursor: string | null, media
   const data = j.data ?? [];
   const next = data.length && j.paging?.next ? (j.paging?.cursors?.after ?? null) : null;
   return { data, next };
+}
+
+/**
+ * Copy the files (pictures, voice notes, stickers, documents) of Kapso messages that are stored in the CRM but have no file yet. Messages the CRM
+ * does not have, or whose file is already copied, are skipped. Stops at the deadline (the rest is copied the next time). Shared by the history sync
+ * and the number lookup.
+ */
+export async function copyMediaFiles(admin: ReturnType<typeof createAdminClient>, apiKey: string, pn: string, wanted: Record<string, unknown>[], deadline: number): Promise<{ copied: number; failed: number }> {
+  let copied = 0, failed = 0;
+  const { data: msgs } = await admin.from("messages").select("id, conversation_id, wa_message_id").in("wa_message_id", wanted.map((m) => String(m.id)));
+  const byWamid = new Map((msgs ?? []).map((m) => [m.wa_message_id as string, m]));
+  const { data: cached } = await admin.from("message_media_cache").select("message_id").in("message_id", (msgs ?? []).map((m) => m.id));
+  const have = new Set((cached ?? []).map((c) => c.message_id));
+  for (const m of wanted) {
+    if (Date.now() > deadline) break;   // keep the step bounded even with slow downloads
+    const msg = byWamid.get(String(m.id));
+    if (!msg || have.has(msg.id)) continue;
+    const type = String(m.type);
+    const part = (m[type] ?? {}) as { id?: string; mime_type?: string };
+    const md = ((m.kapso ?? {}) as { media_data?: { url?: string; filename?: string } }).media_data ?? {};
+    const file = await fetchKapsoMedia({ apiKey, phoneNumberId: pn, mediaId: part.id ?? "", url: md.url ?? null, maxBytes: MEDIA_MAX_BYTES });
+    if (!file.ok) { failed++; continue; }
+    const mimeType = INBOUND_MEDIA_TYPES.has(file.mimeType) ? file.mimeType : "application/octet-stream";
+    const path = `inbound/${msg.conversation_id}/${msg.id}/${safeFileName(md.filename ?? part.id ?? "file")}`;
+    const up = await admin.storage.from("whatsapp-media").upload(path, file.bytes, { contentType: mimeType, upsert: true });
+    if (up.error) { failed++; continue; }
+    const { error } = await admin.from("message_media_cache").upsert({ message_id: msg.id, storage_path: path, mime_type: mimeType, size_bytes: file.bytes.byteLength });
+    if (error) { failed++; continue; }
+    copied++;
+  }
+  return { copied, failed };
 }
 
 /** One step of the sync. Returns the new state (the caller loops until state.done). */
@@ -125,27 +156,8 @@ export async function syncStep(state: SyncState): Promise<SyncState> {
       });
       n.filesSeen += wanted.length;
       if (wanted.length) {
-        const { data: msgs } = await admin.from("messages").select("id, conversation_id, wa_message_id").in("wa_message_id", wanted.map((m) => String(m.id)));
-        const byWamid = new Map((msgs ?? []).map((m) => [m.wa_message_id as string, m]));
-        const { data: cached } = await admin.from("message_media_cache").select("message_id").in("message_id", (msgs ?? []).map((m) => m.id));
-        const have = new Set((cached ?? []).map((c) => c.message_id));
-        for (const m of wanted) {
-          if (Date.now() - t0 > STEP_MS + 15_000) break;   // keep the step bounded even with slow downloads
-          const msg = byWamid.get(String(m.id));
-          if (!msg || have.has(msg.id)) continue;
-          const type = String(m.type);
-          const part = (m[type] ?? {}) as { id?: string; mime_type?: string };
-          const md = ((m.kapso ?? {}) as { media_data?: { url?: string; filename?: string } }).media_data ?? {};
-          const file = await fetchKapsoMedia({ apiKey: KAPSO_API_KEY, phoneNumberId: n.pn, mediaId: part.id ?? "", url: md.url ?? null, maxBytes: MEDIA_MAX_BYTES });
-          if (!file.ok) { n.filesFailed++; continue; }
-          const mimeType = INBOUND_MEDIA_TYPES.has(file.mimeType) ? file.mimeType : "application/octet-stream";
-          const path = `inbound/${msg.conversation_id}/${msg.id}/${safeFileName(md.filename ?? part.id ?? "file")}`;
-          const up = await admin.storage.from("whatsapp-media").upload(path, file.bytes, { contentType: mimeType, upsert: true });
-          if (up.error) { n.filesFailed++; continue; }
-          const { error } = await admin.from("message_media_cache").upsert({ message_id: msg.id, storage_path: path, mime_type: mimeType, size_bytes: file.bytes.byteLength });
-          if (error) { n.filesFailed++; continue; }
-          n.filesCopied++;
-        }
+        const r = await copyMediaFiles(admin, KAPSO_API_KEY, n.pn, wanted, t0 + STEP_MS + 15_000);
+        n.filesCopied += r.copied; n.filesFailed += r.failed;
       }
       n.cursor = page.next;
       if (reachedStart || !page.next) {

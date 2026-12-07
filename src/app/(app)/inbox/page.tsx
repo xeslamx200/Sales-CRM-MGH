@@ -8,6 +8,7 @@ import { ConversationThread, type ThreadMessage, type ThreadNote } from "@/compo
 import { Initials } from "@/components/inbox/initials";
 import { InboxLive } from "@/components/inbox/live";
 import { MarkAllRead } from "@/components/inbox/mark-all-read";
+import { NumberLookup } from "@/components/inbox/number-lookup";
 import type { LeadPanelData } from "@/components/inbox/lead-panel";
 import { can, getViewer, isManagerOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
@@ -45,6 +46,8 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
     next.set("msgs", String(n));
     return `/inbox?${next.toString()}`;
   };
+  // "Look up a WhatsApp number": super admin, or the admin of at least one company (the action checks it again)
+  const canLookup = viewer.isSuperAdmin || viewer.companies.some((c) => c.role === "company_admin");
   const tz = viewer.activeCompany?.timezone ?? viewer.companies[0]?.timezone ?? "UTC";
 
   // RLS decides which conversations exist for this user (number grants,
@@ -213,7 +216,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           <h1 className="text-xl font-semibold">{t.nav.inbox}</h1>
           <p className="text-xs text-muted-foreground">{t.inbox.subtitle}</p>
         </div>
-        <div className="ms-auto flex items-center gap-2"><MarkAllRead companyIds={viewer.scopeCompanyIds} /><InboxLive /></div>
+        <div className="ms-auto flex flex-wrap items-center justify-end gap-2">{canLookup && <NumberLookup />}<MarkAllRead companyIds={viewer.scopeCompanyIds} /><InboxLive /></div>
       </div>
       <div className={cn("flex flex-wrap gap-2", selectedId && "max-lg:hidden")} role="tablist" aria-label={t.common.status}>
         {pills.map((p) => (
