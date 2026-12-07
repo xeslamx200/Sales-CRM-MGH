@@ -75,20 +75,29 @@ export function ConversationThread({
   const { t, locale } = useI18n();
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [body, setBody] = useState("");
+  const [body, setBodyState] = useState("");
   const [recording, setRecording] = useState(false);
   const [note, setNote] = useState("");
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const requestId = useRef<string | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef("");   // the composer text, readable from the send callback after it finished
+  const setBody = (v: string) => { bodyRef.current = v; setBodyState(v); };
+  const pane = useRef<HTMLDivElement>(null);
+  // Messages being sent: shown at once (clock icon) while the server talks to WhatsApp, so the composer is free for the next message.
+  // Each disappears when the real message arrives with the page refresh that follows a send.
+  const [outbox, setOutbox] = useState<{ key: string; body: string; at: string; messageId?: string }[]>([]);
+  const ids = new Set(messages.map((m) => m.id));
+  const sending = outbox.filter((o) => !o.messageId || !ids.has(o.messageId));
 
   // Opening a conversation clears its unread counter; new messages arrive through InboxLive (a tiny check that refreshes the page only when something changed).
   useEffect(() => {
     if (c.unread > 0) void markConversationRead({ conversationId: c.id });
   }, [c.id, c.unread]);
+  // Scroll only the message pane to its end, never the page (scrollIntoView also moved the window and pushed the composer out of view)
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, notes.length]);
+    const el = pane.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length, notes.length, sending.length]);
 
   const ownedByOther = c.ownerId !== null && c.ownerId !== viewerId && !canAssignOthers;
   // Phase 1 of the Kapso Sandbox is receive-only; the database refuses a reply too.
@@ -103,18 +112,26 @@ export function ConversationThread({
     const text = body.trim();
     if (!text) return;
     // Same id for retries of this exact submission → the server never sends twice.
-    requestId.current ??= crypto.randomUUID();
-    const clientRequestId = requestId.current;
-    start(async () => {
-      const res = await sendMessage({ conversationId: c.id, body: text, clientRequestId });
-      if (!res.ok) {
-        toast.error(res.error);
+    const clientRequestId = requestId.current ?? crypto.randomUUID();
+    requestId.current = null;
+    setBody("");
+    // (entries whose real message already arrived are dropped here; until then the render filter hides them)
+    setOutbox((list) => [...list.filter((o) => !o.messageId || !ids.has(o.messageId)), { key: clientRequestId, body: text, at: new Date().toISOString() }]);
+    void (async () => {
+      let res: Awaited<ReturnType<typeof sendMessage>> | null = null;
+      try { res = await sendMessage({ conversationId: c.id, body: text, clientRequestId }); } catch { res = null; }
+      if (!res || !res.ok) {
+        setOutbox((list) => list.filter((o) => o.key !== clientRequestId));
+        // give the text back (unless a new one is being typed) with the same id, so trying again can never send it twice
+        if (!bodyRef.current.trim()) { setBody(text); requestId.current = clientRequestId; }
+        toast.error(res ? res.error : t.inbox.sendFailed);
         return;
       }
-      requestId.current = null;
-      setBody("");
+      const messageId = res.data.messageId;
+      setOutbox((list) => list.map((o) => (o.key === clientRequestId ? { ...o, messageId } : o)));
       if (res.data.status === "failed") toast.error(t.inbox.sendFailed);
-    });
+      router.refresh();
+    })();
   };
 
   const assign = (ownerId: string | null) =>
@@ -214,7 +231,7 @@ export function ConversationThread({
           )}
         </div>
 
-        <div className="min-h-40 flex-1 space-y-2 overflow-y-auto bg-[#f3f5f9] p-3 sm:p-4">
+        <div ref={pane} className="min-h-40 flex-1 space-y-2 overflow-y-auto bg-[#f3f5f9] p-3 sm:p-4">
           {olderHref && <Link href={olderHref} scroll={false} className="mx-auto rounded-full bg-card px-4 py-1.5 text-xs font-medium text-primary shadow-xs ring-1 ring-foreground/10 hover:bg-accent">{t.inbox.showEarlier}</Link>}
           {timeline.length === 0 && <p className="text-center text-sm text-muted-foreground">{t.inbox.noMessages}</p>}
           {timeline.map((item) => item.kind === "note" ? (
@@ -279,7 +296,17 @@ export function ConversationThread({
               </div>
             </div>
           ))}
-          <div ref={bottom} />
+          {sending.map((o) => (
+            <div key={`out-${o.key}`} className="flex justify-end" data-testid="sending-message">
+              <div className="max-w-[75%] rounded-2xl rounded-se-md bg-[#fdf0c8] px-3.5 py-2 text-sm opacity-80 shadow-xs">
+                <p className="whitespace-pre-wrap break-words" dir="auto">{o.body}</p>
+                <div className="mt-1 flex items-center justify-end gap-1 text-[11px] text-muted-foreground">
+                  <span>{formatDateTime(o.at, timeZone, locale)}</span>
+                  <StatusIcon status="queued" />
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
 
         <footer className="border-t bg-card p-3">

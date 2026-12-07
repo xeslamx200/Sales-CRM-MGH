@@ -32,11 +32,15 @@ export type OutboundContent =
  * Simulated (development) numbers never call Meta.
  */
 export async function sendOutbound(conversationId: string, clientRequestId: string, content: OutboundContent): Promise<SendOutcome> {
+  const startedAt = Date.now();
   const supabase = await createClient();
-  await limitUser(supabase, "send_message");
-  const { data: conv } = await supabase.from("conversations")
-    .select("id, company_id, customer_wa_id, customer_bsuid, account:whatsapp_accounts!conversations_whatsapp_account_id_fkey(id, is_simulated, provider)")
-    .eq("id", conversationId).maybeSingle();
+  // the rate limit and the conversation lookup are independent: one round trip instead of two
+  const [, { data: conv }] = await Promise.all([
+    limitUser(supabase, "send_message"),
+    supabase.from("conversations")
+      .select("id, company_id, customer_wa_id, customer_bsuid, account:whatsapp_accounts!conversations_whatsapp_account_id_fkey(id, is_simulated, provider)")
+      .eq("id", conversationId).maybeSingle(),
+  ]);
   if (!conv || !conv.account) throw new AppError("conversation.not_found");
   await requirePermission(conv.company_id, "send_messages");   // a custom role can switch sending off
   const viaKapso = conv.account.provider === "kapso" && !conv.account.is_simulated;
@@ -83,6 +87,7 @@ export async function sendOutbound(conversationId: string, clientRequestId: stri
     const apiKey = serverEnv("kapsoSend").KAPSO_API_KEY;
     const phoneNumberId = queued.phone_number_id ?? "";
     let sent: KapsoSendResult;
+    const providerAt = Date.now();
     if (content.kind === "text") {
       sent = await sendKapsoText({ phoneNumberId, apiKey, toWaId: byBsuid ? null : queued.to_wa_id, toBsuid: byBsuid ? conv.customer_bsuid : null, body: content.body });
     } else {
@@ -102,6 +107,8 @@ export async function sendOutbound(conversationId: string, clientRequestId: stri
           : { ok: false, kind: "definite", code: up.code, message: up.message, httpStatus: up.httpStatus };   // nothing reached the customer
       }
     }
+    // timings (no content): checks + queue before Kapso, the Kapso call itself
+    console.info("[kapso-send] timing", { kind: content.kind, beforeMs: providerAt - startedAt, kapsoMs: Date.now() - providerAt, ok: sent.ok });
     if (sent.ok) {
       const { error: recErr } = await admin.rpc("record_outbound_result", { p_message_id: queued.message_id, p_wa_message_id: sent.waMessageId });
       if (recErr) console.error("[kapso-send] could not record result", { code: (recErr as { code?: string }).code });

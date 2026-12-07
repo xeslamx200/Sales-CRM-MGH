@@ -16,9 +16,8 @@ const sendSchema = z.object({
 
 export async function sendMessage(input: z.input<typeof sendSchema>): Promise<ActionResult<SendOutcome>> {
   return runAction(sendSchema, input, async ({ conversationId, body, clientRequestId }) => {
-    const out = await sendReply(conversationId, body, clientRequestId);
-    revalidatePath("/inbox");
-    return out;
+    // no revalidatePath: re-rendering the whole inbox made the sender wait for it; the browser shows the message at once and refreshes itself
+    return sendReply(conversationId, body, clientRequestId);
   });
 }
 
