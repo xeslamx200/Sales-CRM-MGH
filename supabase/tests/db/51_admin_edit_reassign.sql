@@ -31,7 +31,7 @@ select tests.eq((select amount::text from public.payments where id = (select p f
 select tests.login('admin_b');
 select tests.throws($q$select public.edit_workshop_booking((select b from r), 1200, 'EGP', 'full', null, 'not mine')$q$, 'auth.forbidden', 'the admin of another company cannot');
 select tests.login('mgr_a');
-select tests.throws($q$select public.edit_workshop_booking((select b from r), 1200, 'EGP', 'full', null, 'not an admin')$q$, 'auth.forbidden', 'a sales manager cannot');
+select tests.throws($q$select public.edit_workshop_booking((select b from r), 1200, 'EGP', 'full', null, ' ')$q$, 'booking.edit_reason_required', 'a sales manager may edit since migration 1035 (stops only at the empty reason)');
 select tests.throws($q$select public.reassign_booking_owner((select b from r), tests.uid('agent_a2'), 'moving it')$q$, 'auth.forbidden', 'a sales manager cannot move a booking');
 select tests.login('agent_a1');
 select tests.throws($q$select public.reassign_booking_owner((select b from r), tests.uid('agent_a2'), 'moving it')$q$, 'auth.forbidden', 'an employee cannot move a booking');

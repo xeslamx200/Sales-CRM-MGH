@@ -8,7 +8,7 @@ import { DiscBadge, PayBadge } from "@/components/bookings/bookings-table";
 import { ApproveBookingDialog, ApproveDiscountDialog, CancelBookingDialog, RejectBookingDialog, RecordPaymentDialog, RejectDiscountDialog, RequestDiscountDialog, EditBookingDialog, EditPaymentDialog, ReassignBookingDialog } from "@/components/bookings/booking-actions";
 import { FileText, ImageIcon } from "lucide-react";
 import { AddProofButton } from "@/components/bookings/proof-field";
-import { getViewer, isAdminOf } from "@/server/auth/viewer";
+import { getViewer, isAdminOf, isManagerOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { countryName } from "@/lib/workshop-config.ts";
 import { formatCurrency, formatDate, formatNumber } from "@/lib/format.ts";
@@ -31,12 +31,13 @@ export default async function BookingPage({ params }: PageProps<"/bookings/[id]"
   const { data: own } = await supabase.from("workshop_bookings").select("company_id, created_by, booking_kind, session_date, payment_mode, remind_on").eq("id", id).maybeSingle();
   const companyId = own?.company_id;
   const tz = viewer.companies.find((c) => c.id === companyId)?.timezone ?? "UTC";
-  const mayEdit = viewer.isSuperAdmin || isAdminOf(viewer, companyId);   // the super admin and the company's admins correct prices, payments and the owner (the database checks it again)
+  const mayEdit = isManagerOf(viewer, companyId);   // the super admin, the company's admins and its sales managers correct prices and payments (migration 1035; the database checks it again)
+  const mayReassign = isAdminOf(viewer, companyId);   // moving a booking to another employee stays with the super admin and the company's admins
   const [pays, reqs, edits, owners] = await Promise.all([
     supabase.rpc("booking_payments", { p_booking_id: id }),
     companyId ? supabase.rpc("discount_requests_list", { p_company_id: companyId }) : Promise.resolve({ data: [], error: null }),
     mayEdit ? supabase.rpc("booking_edit_history", { p_booking_id: id }) : Promise.resolve({ data: [], error: null }),
-    mayEdit && companyId ? supabase.rpc("booking_reassign_options", { p_company_id: companyId }) : Promise.resolve({ data: [], error: null }),
+    mayReassign && companyId ? supabase.rpc("booking_reassign_options", { p_company_id: companyId }) : Promise.resolve({ data: [], error: null }),
   ]);
   const ownerOptions = (owners.data ?? []).map((o) => ({ id: o.user_id, name: o.full_name }));
   if (pays.error) throw pays.error;
@@ -101,7 +102,7 @@ export default async function BookingPage({ params }: PageProps<"/bookings/[id]"
             <div className="mt-3 flex flex-wrap gap-2">
               {remainingToPay > 0 && <RecordPaymentDialog bookingId={id} currency={cur} today={today} />}
               <CancelBookingDialog bookingId={id} />
-              {mayEdit && own?.created_by && <ReassignBookingDialog bookingId={id} currentOwnerId={own.created_by} options={ownerOptions} />}
+              {mayReassign && own?.created_by && <ReassignBookingDialog bookingId={id} currentOwnerId={own.created_by} options={ownerOptions} />}
               {mayEdit && <EditBookingDialog bookingId={id} price={Number(r.list_price)} currency={cur} paymentMode={own?.payment_mode === "deposit" ? "deposit" : "full"} remindOn={own?.remind_on ?? ""} hasPayments={hasMoney} payments={editablePayments} />}
             </div>
           )}
@@ -111,7 +112,7 @@ export default async function BookingPage({ params }: PageProps<"/bookings/[id]"
               <div className="flex flex-wrap gap-2">
                 {mayApprove && <ApproveBookingDialog bookingId={id} />}
                 <RejectBookingDialog bookingId={id} />
-                {mayEdit && own?.created_by && <ReassignBookingDialog bookingId={id} currentOwnerId={own.created_by} options={ownerOptions} />}
+                {mayReassign && own?.created_by && <ReassignBookingDialog bookingId={id} currentOwnerId={own.created_by} options={ownerOptions} />}
               {mayEdit && <EditBookingDialog bookingId={id} price={Number(r.list_price)} currency={cur} paymentMode={own?.payment_mode === "deposit" ? "deposit" : "full"} remindOn={own?.remind_on ?? ""} hasPayments={hasMoney} payments={editablePayments} />}
               </div>
             </div>
