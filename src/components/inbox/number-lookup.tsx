@@ -20,7 +20,7 @@ export function NumberLookup() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState("");
-  const [out, setOut] = useState<{ digits: string; results: LookupResult[] } | null>(null);
+  const [out, setOut] = useState<{ searched: string; results: LookupResult[] } | null>(null);
   const [pending, start] = useTransition();
 
   const run = () => start(async () => {
@@ -49,13 +49,13 @@ export function NumberLookup() {
           <DialogDescription>{i.lookupHelp}</DialogDescription>
         </DialogHeader>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (phone.trim() && !pending) run(); }}>
-          <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={i.lookupPlaceholder} dir="ltr" inputMode="tel" autoFocus disabled={pending} aria-label={i.lookupButton} />
+          <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={i.lookupPlaceholder} dir="ltr" autoComplete="off" autoFocus disabled={pending} aria-label={i.lookupButton} />
           <Button type="submit" disabled={pending || !phone.trim()}>{pending ? <Loader2 className="animate-spin" /> : <SearchCheck />}{i.lookupRun}</Button>
         </form>
         {pending && <p className="text-sm text-muted-foreground">{i.lookupRunning}</p>}
         {out && !pending && (
           <div className="flex flex-col gap-2">
-            <p className="text-xs text-muted-foreground">{fmt(i.lookupSearched, { phone: `+${out.digits}` })}</p>
+            <p className="text-xs text-muted-foreground">{fmt(i.lookupSearched, { phone: out.searched })}</p>
             <ul className="divide-y rounded-xl ring-1 ring-foreground/10">
               {out.results.map((r) => {
                 const l = line(r);

@@ -34,3 +34,14 @@ test("keepCustomer keeps the exact number and the staff replies of its conversat
   ];
   assert.deepEqual(keepCustomer(items, "201005410606").map((x) => x.row.id), ["a", "b"]);
 });
+
+import { parseLookup } from "../../src/lib/kapso/lookup.ts";
+
+test("parseLookup tells a phone number from a username", () => {
+  assert.deepEqual(parseLookup("01005410606"), { kind: "phone", digits: "201005410606" });
+  assert.deepEqual(parseLookup("@Ahmed.Ali_99"), { kind: "username", username: "ahmed.ali_99" });
+  assert.deepEqual(parseLookup("sara.m"), { kind: "username", username: "sara.m" });
+  assert.equal(parseLookup("ab"), null);
+  assert.equal(parseLookup("hello world"), null);
+  assert.equal(parseLookup("12345"), null);
+});

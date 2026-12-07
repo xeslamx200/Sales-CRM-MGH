@@ -36,3 +36,17 @@ export function keepCustomer(items: { row: HistoryRow; cid: string | null }[], d
   const cids = new Set(items.filter((x) => x.row.ph === digits && x.cid).map((x) => x.cid as string));
   return items.filter((x) => x.row.ph === digits || (x.row.ph === null && x.cid !== null && cids.has(x.cid)));
 }
+
+export type LookupQuery = { kind: "phone"; digits: string } | { kind: "username"; username: string };
+
+/**
+ * A phone number or a WhatsApp username (letters, digits, "." and "_", with or without a leading "@"; compared without case). Null when it is neither.
+ */
+export function parseLookup(input: string): LookupQuery | null {
+  const s = String(input ?? "").trim();
+  if (!s) return null;
+  const u = s.replace(/^@/, "");
+  if (/^[A-Za-z0-9._]{3,35}$/.test(u) && /[A-Za-z]/.test(u)) return { kind: "username", username: u.toLowerCase() };
+  const digits = lookupDigits(s);
+  return digits ? { kind: "phone", digits } : null;
+}
