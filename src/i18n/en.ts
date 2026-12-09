@@ -314,6 +314,12 @@ export const en: Dictionary = {
     noMatch: "No tasks match these filters.",
     start: "Start",
     cancel: "Cancel task",
+    bulk: {
+      toolbar: "Actions for the selected tasks", selectAll: "Select all", selectOne: "Select task: {title}", selected: "Selected: {n}", clear: "Clear selection",
+      complete: "Mark done", completeTitle: "Mark the selected tasks done ({n})?", completeHint: "A completed task can't be reopened.",
+      cancel: "Cancel tasks", cancelTitle: "Cancel the selected tasks ({n})?", cancelHint: "For tasks added by mistake: they leave the open lists and stay on record as canceled.",
+      result: "Done for {n} task(s).",
+    },
     edit: "Edit task",
     editHint: "You can change the task's title, description, priority and due date. The company admin sees what changed.",
     history: "Edit history",

@@ -6,7 +6,7 @@ import { runAction, check, AppError, type ActionResult } from "@/server/action";
 import { getViewer, isAdminOf, type Viewer } from "@/server/auth/viewer";
 import { companyTz, localToUtc, recordCompany } from "@/server/crm";
 import {
-  activitySchema, taskCompleteSchema, taskCreateSchema, taskEditSchema, taskReassignSchema, taskStatusSchema,
+  activitySchema, taskBulkSchema, taskCompleteSchema, taskCreateSchema, taskEditSchema, taskReassignSchema, taskStatusSchema,
 } from "@/schemas/crm";
 import type { TablesInsert } from "@/types/database";
 
@@ -94,6 +94,21 @@ export async function setTaskStatus(input: z.input<typeof taskStatusSchema>): Pr
       .select("lead_id, contact_id").single());
     revalidateRelated({ leadId: t?.lead_id, contactId: t?.contact_id });
     return null;
+  });
+}
+
+/**
+ * Complete or cancel several ticked tasks at once. No extra rights: the database applies to each row what it applies to a single task
+ * (rows the person may not touch, or that are no longer open, are skipped). Returns how many tasks were changed.
+ */
+export async function bulkTasks(input: z.input<typeof taskBulkSchema>): Promise<ActionResult<{ count: number }>> {
+  return runAction(taskBulkSchema, input, async ({ ids, action }) => {
+    const supabase = await createClient();
+    const rows = check(await supabase.from("tasks").update({ status: action === "complete" ? "completed" : "canceled" })
+      .in("id", ids).in("status", ["open", "in_progress"]).select("lead_id, contact_id"));
+    if (!rows || rows.length === 0) throw new AppError("task.not_found");
+    for (const r of rows) revalidateRelated({ leadId: r.lead_id, contactId: r.contact_id });
+    return { count: rows.length };
   });
 }
 

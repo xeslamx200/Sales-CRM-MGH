@@ -14,6 +14,7 @@ import { PAGE_SIZE } from "@/server/data/leads";
 import { dayBounds, todayBounds } from "@/server/crm";
 import { loadTaskDay } from "@/server/data/task-day";
 import { DayTaskSummary } from "@/components/tasks/day-summary";
+import { TaskCheckbox, TaskSelectAll, TaskSelection } from "@/components/tasks/bulk-select";
 import { validDay } from "@/lib/task-day.ts";
 import { filterText, oneOf, page as pageParam, str, uuid } from "@/lib/search-params";
 import { formatDateTime } from "@/lib/format.ts";
@@ -124,6 +125,8 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
     ...(manager ? [{ key: "team" as View, label: t.tasks.team }] : []),
     ...(admin ? [{ key: "all" as View, label: t.tasks.all }] : []),
   ];
+  // Open tasks can be ticked and completed / canceled together
+  const tickable = (data ?? []).filter((r) => r.status === "open" || r.status === "in_progress").map((r) => r.id);
   const scopeCompanies = viewer.companies.filter((c) => viewer.scopeCompanyIds.includes(c.id));
   const searchFilter: FilterDef = { type: "search", name: "q", placeholder: t.tasks.searchPlaceholder };
   const priorityFilter: FilterDef = { type: "select", name: "priority", label: t.leads.priority, options: PRIORITIES.map((p) => ({ value: p, label: t.enums.priority[p] })) };
@@ -185,11 +188,14 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
           reportHref={reportHref} personHref={(id) => keep({ person: id })} truncated={dayData.truncated} limit={5000}
         />
       )}
+      {/* A new tab, filter or page starts with nothing ticked */}
+      <TaskSelection key={JSON.stringify(sp)} ids={tickable}>
       <DataTable
         rows={data ?? []}
         rowKey={(r) => r.id}
         empty={{ title: text || prio || on || openStatus || comp ? t.tasks.noMatch : t.tasks.empty[view] }}
         columns={[
+          ...(tickable.length > 0 ? [{ key: "select", header: <TaskSelectAll />, className: "w-10", cell: (r: NonNullable<typeof data>[number]) => <TaskCheckbox id={r.id} title={r.title} /> }] : []),
           {
             key: "title", header: t.common.title,
             cell: (r) => (
@@ -224,6 +230,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
           ) },
         ]}
       />
+      </TaskSelection>
       <Pagination page={page} pageSize={PAGE_SIZE} total={count ?? 0} searchParams={sp} basePath="/tasks" t={t} />
     </>
   );
