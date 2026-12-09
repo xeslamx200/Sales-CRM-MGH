@@ -308,6 +308,8 @@ export const ar = {
     team: "الفريق",
     all: "كل المهام",
     completedAt: "تاريخ الإنجاز",
+    searchPlaceholder: "ابحث في المهام…",
+    noMatch: "مفيش مهام بتطابق الفلاتر دي.",
     start: "بدء التنفيذ",
     cancel: "إلغاء المهمة",
     edit: "تعديل المهمة",

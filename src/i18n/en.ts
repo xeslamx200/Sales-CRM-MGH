@@ -310,6 +310,8 @@ export const en: Dictionary = {
     team: "Team",
     all: "All tasks",
     completedAt: "Completed",
+    searchPlaceholder: "Search tasks…",
+    noMatch: "No tasks match these filters.",
     start: "Start",
     cancel: "Cancel task",
     edit: "Edit task",

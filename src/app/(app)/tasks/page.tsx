@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/app/page-header";
 import { DataTable, Pagination } from "@/components/app/data-table";
-import { FilterBar } from "@/components/app/filter-bar";
+import { FilterBar, type FilterDef } from "@/components/app/filter-bar";
 import { StatusBadge, toneFor } from "@/components/app/status-badge";
 import { TaskDialog } from "@/components/crm/record-actions";
 import { TaskRowActions, type TaskEditRow } from "@/components/crm/task-row-actions";
@@ -15,7 +15,7 @@ import { dayBounds, todayBounds } from "@/server/crm";
 import { loadTaskDay } from "@/server/data/task-day";
 import { DayTaskSummary } from "@/components/tasks/day-summary";
 import { validDay } from "@/lib/task-day.ts";
-import { oneOf, page as pageParam, str, uuid } from "@/lib/search-params";
+import { filterText, oneOf, page as pageParam, str, uuid } from "@/lib/search-params";
 import { formatDateTime } from "@/lib/format.ts";
 import { utcToZonedLocal } from "@/lib/dates/zoned.ts";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,8 @@ import { cn } from "@/lib/utils";
 const VIEWS = ["mine", "today", "upcoming", "overdue", "completed", "team", "all"] as const;
 const STATUSES = ["open", "in_progress", "completed", "canceled"] as const;
 const BASES = ["created", "completed"] as const;
+const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+const OPEN_STATUSES = ["open", "in_progress"] as const;
 type View = (typeof VIEWS)[number];
 
 const SELECT = "id, company_id, title, description, created_by, status, priority, due_at, completed_at, assigned_to, outcome, lead:leads!tasks_lead_id_company_id_fkey(id, title), contact:contacts!tasks_contact_id_fkey(id, full_name), assignee:profiles!tasks_assigned_to_fkey(full_name)";
@@ -46,8 +48,16 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const person = view === "all" ? uuid(sp, "person") : null;
   const bounds = day ? dayBounds(day, tz) : null;
   const membersP = listMembers(supabase, viewer.scopeCompanyIds, { activeOnly: true });   // read alongside the tasks below
+  // Filters every tab shares: words in the title / description, priority, company (when the viewer has several). Tabs add their own (day, status, person).
+  const text = filterText(str(sp, "q") ?? "");
+  const prio = oneOf(sp, "priority", PRIORITIES);
+  const companyId = uuid(sp, "company");
+  const comp = companyId && viewer.scopeCompanyIds.includes(companyId) ? companyId : null;
+  const on = view === "all" || view === "today" ? null : validDay(str(sp, "on"));   // a due day (completed day in "Completed"); "All tasks" has its own day filter
+  const onBounds = on ? dayBounds(on, tz) : null;
+  const openStatus = view === "all" || view === "completed" ? null : oneOf(sp, "status", OPEN_STATUSES);
 
-  let q = supabase.from("tasks").select(SELECT, { count: "exact" }).in("company_id", viewer.scopeCompanyIds);
+  let q = supabase.from("tasks").select(SELECT, { count: "exact" }).in("company_id", comp ? [comp] : viewer.scopeCompanyIds);
   const open = ["open", "in_progress"] as const;
   switch (view) {
     case "mine": q = q.eq("assigned_to", viewer.id).in("status", open).order("due_at", { ascending: true, nullsFirst: false }); break;
@@ -76,14 +86,18 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
       break;
     }
   }
-  const dayP = bounds ? loadTaskDay(supabase, { companyIds: viewer.scopeCompanyIds, bounds, person }) : null;
+  if (text) q = q.or(`title.ilike.*${text}*,description.ilike.*${text}*`);
+  if (prio) q = q.eq("priority", prio);
+  if (openStatus) q = q.eq("status", openStatus);
+  if (onBounds) q = view === "completed" ? q.gte("completed_at", onBounds.start).lt("completed_at", onBounds.end) : q.gte("due_at", onBounds.start).lt("due_at", onBounds.end);
+  const dayP = bounds ? loadTaskDay(supabase, { companyIds: comp ? [comp] : viewer.scopeCompanyIds, bounds, person }) : null;
   const [{ data, count, error }, members, dayData] = await Promise.all([q.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1), membersP, dayP]);
   if (error) throw error;
   const names: Record<string, string> = {};
   for (const m of members) names[m.userId] = m.fullName;
   for (const r of dayData?.rows ?? []) { names[r.created_by] ??= r.creator?.full_name ?? ""; if (r.completed_by) names[r.completed_by] ??= r.completer?.full_name ?? ""; }
   const keep = (extra: Record<string, string>) => {
-    const p = new URLSearchParams({ view: "all", ...Object.fromEntries(Object.entries({ day, by, person, assignee: uuid(sp, "assignee"), status: oneOf(sp, "status", STATUSES) }).filter(([, v]) => v)) as Record<string, string> });
+    const p = new URLSearchParams({ view: "all", ...Object.fromEntries(Object.entries({ day, by, person, assignee: uuid(sp, "assignee"), status: oneOf(sp, "status", STATUSES), q: text, priority: prio, company: comp }).filter(([, v]) => v)) as Record<string, string> });
     for (const [k, v] of Object.entries(extra)) p.set(k, v);
     return `/tasks?${p.toString()}`;
   };
@@ -111,6 +125,12 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
     ...(admin ? [{ key: "all" as View, label: t.tasks.all }] : []),
   ];
   const scopeCompanies = viewer.companies.filter((c) => viewer.scopeCompanyIds.includes(c.id));
+  const searchFilter: FilterDef = { type: "search", name: "q", placeholder: t.tasks.searchPlaceholder };
+  const priorityFilter: FilterDef = { type: "select", name: "priority", label: t.leads.priority, options: PRIORITIES.map((p) => ({ value: p, label: t.enums.priority[p] })) };
+  const companyFilters: FilterDef[] = scopeCompanies.length > 1 ? [{ type: "select", name: "company", label: t.common.company, options: scopeCompanies.map((c) => ({ value: c.id, label: c.name })) }] : [];
+  const openStatusFilter: FilterDef = { type: "select", name: "status", label: t.common.status, options: OPEN_STATUSES.map((s) => ({ value: s, label: t.enums.taskStatus[s] })) };
+  const dayFilter: FilterDef = { type: "date", name: "on", label: view === "completed" ? t.tasks.completedAt : t.records.dueAt };
+  const assigneeFilter: FilterDef = { type: "select", name: "assignee", label: t.records.assignee, options: peopleOptions(members).filter((p) => p.value !== viewer.id) };
 
   return (
     <>
@@ -141,16 +161,21 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
           </Link>
         ))}
       </nav>
-      {view === "team" && (
-        <FilterBar filters={[{ type: "select", name: "assignee", label: t.records.assignee, options: peopleOptions(members).filter((p) => p.value !== viewer.id) }]} />
-      )}
+      {view === "mine" && <FilterBar filters={[searchFilter, dayFilter, openStatusFilter, priorityFilter, ...companyFilters]} />}
+      {view === "today" && <FilterBar filters={[searchFilter, openStatusFilter, priorityFilter, ...companyFilters]} />}
+      {(view === "upcoming" || view === "overdue") && <FilterBar filters={[searchFilter, dayFilter, openStatusFilter, priorityFilter, ...companyFilters]} />}
+      {view === "completed" && <FilterBar filters={[searchFilter, dayFilter, priorityFilter, ...companyFilters]} />}
+      {view === "team" && <FilterBar filters={[searchFilter, assigneeFilter, dayFilter, openStatusFilter, priorityFilter, ...companyFilters]} />}
       {view === "all" && (
         <FilterBar filters={[
+          searchFilter,
           { type: "date", name: "day", label: t.tasks.day.filterDay },
           { type: "select", name: "person", label: t.tasks.day.filterPerson, options: peopleOptions(members) },
           ...(day ? [{ type: "select" as const, name: "by", label: t.tasks.day.filterBy, allLabel: t.tasks.day.byCreated, options: [{ value: "completed", label: t.tasks.day.byCompleted }] }] : []),
           { type: "select", name: "assignee", label: t.records.assignee, options: peopleOptions(members) },
           { type: "select", name: "status", label: t.common.status, options: STATUSES.map((s) => ({ value: s, label: t.enums.taskStatus[s] })) },
+          priorityFilter,
+          ...companyFilters,
         ]} />
       )}
       {view === "all" && !day && <p className="text-xs text-muted-foreground">{t.tasks.day.pickDayHint}</p>}
@@ -163,7 +188,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
       <DataTable
         rows={data ?? []}
         rowKey={(r) => r.id}
-        empty={{ title: t.tasks.empty[view] }}
+        empty={{ title: text || prio || on || openStatus || comp ? t.tasks.noMatch : t.tasks.empty[view] }}
         columns={[
           {
             key: "title", header: t.common.title,
