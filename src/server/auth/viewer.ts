@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { createClient } from "@/server/supabase/server";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, getDictionary, isLocale, type Dictionary, type Locale } from "@/i18n";
 import type { Enums } from "@/types/database";
@@ -186,7 +186,10 @@ export function rolePagesHidden(viewer: Viewer): string[] {
   return viewer.activeCompany.restrict.hiddenNav;
 }
 
-/** A page of a section the person's custom role hides answers "not found", exactly as if it did not exist (the menu entry is hidden too). */
+/**
+ * A section the person's role hides never renders for them (the menu entry is hidden too). Whoever reaches it anyway (an old bookmark, the link they
+ * were on before signing in) is sent to "/", which forwards to the first page they do have.
+ */
 export function guardSection(viewer: Viewer, section: string): void {
-  if (rolePagesHidden(viewer).includes(section)) notFound();
+  if (rolePagesHidden(viewer).includes(section)) redirect("/");
 }

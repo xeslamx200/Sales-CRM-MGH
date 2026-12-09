@@ -17,7 +17,8 @@ import { DailyActivity } from "@/components/dashboard/daily-activity";
 import { DashboardTabs } from "@/components/dashboard/dashboard-tabs";
 import { str } from "@/lib/search-params";
 import { todayBounds } from "@/server/crm";
-import { dashboardAccess, getViewer, roleIn } from "@/server/auth/viewer";
+import { dashboardAccess, getViewer, roleIn, rolePagesHidden } from "@/server/auth/viewer";
+import { firstVisiblePage } from "@/lib/landing.ts";
 import { createClient } from "@/server/supabase/server";
 import { reportPeriod } from "@/server/reports";
 import { formatNumber } from "@/lib/format.ts";
@@ -28,15 +29,17 @@ import { formatNumber } from "@/lib/format.ts";
  */
 export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const viewer = await getViewer();
-  // The super admin and the company's admins see the whole dashboard; people chosen for it see the day activity only; everybody else starts at the inbox.
-  const access = await dashboardAccess(viewer);
-  if (access === "none") redirect("/inbox");
+  // The super admin and the company's admins see the whole dashboard; people chosen for it see the day activity only; everybody else starts at the
+  // first page their sidebar shows (a role can hide the inbox too, so it is not a safe default).
+  const supabase = await createClient();
+  const [access, uiSettings] = await Promise.all([dashboardAccess(viewer), getCompanyUiSettings(supabase, viewer.activeCompany)]);
+  const home = firstVisiblePage([...uiSettings.hiddenNav, ...rolePagesHidden(viewer), ...(access === "none" ? ["/"] : [])]);
+  if (home !== "/") redirect(home);
   const { t, locale } = viewer;
   const sp = await searchParams;
   const company = viewer.activeCompany;
   const tz = company?.timezone ?? viewer.companies[0]?.timezone ?? "UTC";
   const period = reportPeriod(sp, tz);
-  const supabase = await createClient();
   // the day of the activity report: today unless an earlier day was picked
   const today = todayBounds(tz).date;
   const asked = str(sp, "day", 10);
@@ -59,10 +62,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     );
   }
 
-  // First round trip: the figures, the company's display settings and its target currency, together.
-  const [kpis, uiSettings, cur] = await Promise.all([
+  // First round trip: the figures and the company's target currency, together.
+  const [kpis, cur] = await Promise.all([
     supabase.rpc("report_company_kpis", { p_from: period.from, p_to: period.to, p_company_ids: viewer.scopeCompanyIds }),
-    getCompanyUiSettings(supabase, company),
     company ? supabase.rpc("company_target_currency", { p_company_id: company.id }) : Promise.resolve({ data: null }),
   ]);
   if (kpis.error) throw kpis.error;
