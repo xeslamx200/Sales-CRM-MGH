@@ -4,6 +4,7 @@ import { FilterBar } from "@/components/app/filter-bar";
 import { Pagination } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/states";
 import { StatusBadge, toneFor } from "@/components/app/status-badge";
+import { ChatList } from "@/components/inbox/chat-list";
 import { ConversationThread, type ThreadMessage, type ThreadNote } from "@/components/inbox/thread";
 import { Initials } from "@/components/inbox/initials";
 import { InboxLive } from "@/components/inbox/live";
@@ -246,9 +247,9 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           {(list ?? []).length === 0 ? (
             <p className="p-6 text-center text-sm text-muted-foreground">{t.inbox.empty}</p>
           ) : (
-            <ul className="max-h-[75vh] divide-y overflow-y-auto">
+            <ChatList className="max-h-[75vh] divide-y overflow-y-auto">
               {(list ?? []).map((c) => (
-                <li key={c.id}>
+                <li key={c.id} data-chat-id={c.id}>
                   <Link href={linkFor(c.id)} prefetch={false} aria-current={c.id === selectedId ? "page" : undefined}
                     className={cn("flex items-start gap-3 px-3 py-2.5 text-sm hover:bg-muted", c.id === selectedId && "bg-accent")}>
                     <Initials name={c.contact?.full_name ?? "?"} strong={c.id === selectedId} />
@@ -282,7 +283,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
                   </Link>
                 </li>
               ))}
-            </ul>
+            </ChatList>
           )}
           {(listTotal ?? 0) > INBOX_PAGE && (
             <div className="border-t p-3"><Pagination page={pageNo} pageSize={INBOX_PAGE} total={listTotal ?? 0} searchParams={sp} basePath="/inbox" t={t} /></div>
