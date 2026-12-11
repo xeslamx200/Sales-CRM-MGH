@@ -160,3 +160,34 @@ export function parseDecision(raw: string, offeredIds: ReadonlySet<string>): Dec
   if (handoff && !reason) reason = "needs_person";
   return { reply, readyMessageIds: ids, handoff, handoffReason: reason };
 }
+
+/**
+ * Step one of answering from a big knowledge base: the model reads the numbered list of topics and the conversation and names the ones that answer the
+ * customer, whatever the language, dialect, spelling or wording ("Claude for Business" = "دورة كلود للأعمال"). Word matching alone cannot do that.
+ */
+export function buildRouterPrompt(items: readonly { title: string; content: string }[]): string {
+  const list = items.map((k, i) => `${i + 1} | ${k.title.trim()} | ${k.content.trim().replace(/\s+/g, " ").slice(0, 110)}`).join("\n");
+  return `You route a customer's WhatsApp question to the right items of a company's knowledge base. The customer may write Arabic (any dialect), English, a mix, transliterations or with typos, and may name things differently from the list (for example "Claude for Business" is "دورة كلود للأعمال"; "workshop", "course", "ورشة", "دورة", "كورس", "برنامج" all mean a program). Judge by meaning, never by exact words. Use the whole conversation: a short follow-up ("and the price?", "طب ومواعيدها؟") refers to what was discussed before.
+
+Pick up to 6 items that would help answer the customer's latest message: the program(s) it is about, or the items that hold the general information asked for (dates, cities, contact). If the customer asks about a field in general (for example "sales"), pick the closest programs. If nothing in the list relates, answer an empty list.
+
+Items (number | title | start of the text):
+${list}
+
+Answer with JSON only: {"ids": [item numbers]}`;
+}
+
+/** The item numbers (1-based in the prompt) as zero-based indexes, valid and distinct, at most six. Anything unreadable is "no answer" (null). */
+export function parseRouterAnswer(raw: string, count: number): number[] | null {
+  const stripped = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  let json: unknown;
+  try { json = JSON.parse(stripped); } catch { return null; }
+  const ids = (json as { ids?: unknown } | null)?.ids;
+  if (!Array.isArray(ids)) return null;
+  const out: number[] = [];
+  for (const x of ids) {
+    const n = typeof x === "number" ? x : typeof x === "string" ? Number(x) : NaN;
+    if (Number.isInteger(n) && n >= 1 && n <= count && !out.includes(n - 1)) out.push(n - 1);
+  }
+  return out.slice(0, 6);
+}

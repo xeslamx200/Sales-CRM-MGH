@@ -1780,6 +1780,7 @@ export const ar = {
     tryIt: "جرّب",
     trying: "جارٍ التفكير…",
     answer: "رد المساعد",
+    usedTopics: "المواضيع اللي اعتمد عليها",
     handoffNote: "كان هيسلّم المحادثة لموظف",
     readyNote: "ورسالة جاهزة:",
     noReply: "(بدون نص)",

@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/server/supabase/admin";
 import { serverEnv } from "@/server/env";
 import { AiProviderError, ask, normalizeTurns } from "@/lib/ai/providers.ts";
-import { buildSystemPrompt, buildTurns, parseDecision, selectKnowledge, HISTORY_MAX, type Decision, type HistoryMessage, type ReadyMessageOption } from "@/lib/ai/agent.ts";
+import { buildRouterPrompt, buildSystemPrompt, buildTurns, parseDecision, parseRouterAnswer, selectKnowledge, type KnowledgeEntry, HISTORY_MAX, type Decision, type HistoryMessage, type ReadyMessageOption } from "@/lib/ai/agent.ts";
 import type { Json } from "@/types/database";
 
 export type AgentAnswer = {
@@ -13,6 +13,8 @@ export type AgentAnswer = {
   /** how long the model took, and what every model tried answered (codes only) */
   ms: number;
   attempts: string[];
+  /** the topics chosen for this answer (what the model was shown besides the rules) */
+  topics: string[];
   tokensIn: number | null;
   tokensOut: number | null;
 };
@@ -38,8 +40,36 @@ async function decide(db: ReturnType<typeof createAdminClient>, src: Source): Pr
   ]);
   const offered = (ready.data ?? []).map((r) => ({ id: r.id, title: r.title, body: r.body, attachments: r.attachments }));
   const options: ReadyMessageOption[] = offered.map((r) => ({ id: r.id, title: r.title, body: r.body, files: Array.isArray(r.attachments) ? r.attachments.length : 0 }));
+  const env = serverEnv("ai");
+  const config = { provider: env.AI_PROVIDER, model: env.AI_MODEL, geminiKey: env.GEMINI_API_KEY, anthropicKey: env.ANTHROPIC_API_KEY } as const;
+  const turns = normalizeTurns(buildTurns(src.messages));
+  if (turns.length === 0 || turns[turns.length - 1]!.role !== "customer") throw new Error("ai.nothing_to_answer");
   const customerText = src.messages.filter((m) => m.direction === "inbound").slice(-3).map((m) => `${m.body ?? ""} ${m.transcript ?? ""}`).join(" ");
-  const picked = selectKnowledge((knowledge.data ?? []).map((k) => ({ title: k.title, content: k.content, kind: k.kind === "rule" ? "rule" as const : "info" as const })), customerText);
+  const entries: KnowledgeEntry[] = (knowledge.data ?? []).map((k) => ({ title: k.title, content: k.content, kind: k.kind === "rule" ? "rule" as const : "info" as const }));
+  // Step one (only for a big knowledge base): the model names the topics that answer the customer, in any language or wording. If that step fails
+  // for any reason the words-in-common selection alone is used, so the customer is never left without an answer because of it.
+  const pool = entries.filter((k) => k.kind === "info" && k.content.length > 500);
+  let routed: KnowledgeEntry[] = [];
+  let routeMs = 0;
+  const attempts: string[] = [];
+  let routeTokens = 0;
+  if (pool.length > 6) {
+    try {
+      const r = await ask(config, { system: buildRouterPrompt(pool), turns: turns.slice(-6), maxTokens: 300 });
+      const idx = parseRouterAnswer(r.text, pool.length);
+      routeMs = r.ms; routeTokens = (r.tokensIn ?? 0) + (r.tokensOut ?? 0);
+      attempts.push(...r.attempts.map((x) => `route:${x}`));
+      if (idx) routed = idx.map((i) => pool[i]!);
+      else attempts.push("route:unreadable");
+    } catch (err) { attempts.push(`route:${errorCodeOf(err)}`); }
+  }
+  const lexical = selectKnowledge(entries, customerText, { top: routed.length > 0 ? 3 : 10 });
+  const inPool = new Set(pool);
+  const shownPool = new Set([...routed, ...lexical.shown.filter((k) => inPool.has(k))]);
+  const picked = {
+    shown: [...lexical.shown.filter((k) => !inPool.has(k)), ...[...shownPool].slice(0, 9)],
+    others: pool.filter((k) => !shownPool.has(k)).map((k) => k.title.trim()),
+  };
   const system = buildSystemPrompt({
     companyName: company.data?.name ?? "",
     customerFirstName: (src.customerName ?? "").trim().split(/\s+/)[0] ?? "",
@@ -48,16 +78,10 @@ async function decide(db: ReturnType<typeof createAdminClient>, src: Source): Pr
     readyMessages: options,
     now: new Date(),
   });
-  const turns = normalizeTurns(buildTurns(src.messages));
-  if (turns.length === 0 || turns[turns.length - 1]!.role !== "customer") throw new Error("ai.nothing_to_answer");
-
-  const env = serverEnv("ai");
-  const answer = await ask(
-    { provider: env.AI_PROVIDER, model: env.AI_MODEL, geminiKey: env.GEMINI_API_KEY, anthropicKey: env.ANTHROPIC_API_KEY },
-    { system, turns },
-  );
+  const answer = await ask(config, { system, turns });
   const decision = parseDecision(answer.text, new Set(offered.map((o) => o.id)));
-  return { decision, offered, model: answer.model, ms: answer.ms, attempts: answer.attempts, tokensIn: answer.tokensIn, tokensOut: answer.tokensOut };
+  return { decision, offered, model: answer.model, ms: answer.ms + routeMs, attempts: [...attempts, ...answer.attempts], topics: picked.shown.filter((k) => k.kind === "info").map((k) => k.title.trim()),
+    tokensIn: (answer.tokensIn ?? 0) + routeTokens, tokensOut: answer.tokensOut };
 }
 
 /**

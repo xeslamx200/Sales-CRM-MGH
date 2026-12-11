@@ -189,3 +189,15 @@ test("ask: a slow first model is followed by the next one; a refused key is not 
   await assert.rejects(ask({ provider: "gemini", geminiKey: "k".repeat(30) }, req, mk(() => new Response("{}", { status: 403 }))), (e: AiProviderError) => e.code === "ai.http_403" && e.detail === "gemini-2.5-flash:ai.http_403");
   assert.ok(!calls.includes("gemini-2.5-flash-lite"), "a refused key is not tried again on another model");
 });
+
+import { buildRouterPrompt, parseRouterAnswer } from "../../src/lib/ai/agent.ts";
+test("router: the prompt numbers the items; the answer is read leniently but only valid, distinct numbers survive", () => {
+  const p = buildRouterPrompt([{ title: "دورة كلود للأعمال", content: "ورشة تطبيقية\nمكثفة" }, { title: "المواعيد", content: "الدوحة" }]);
+  assert.ok(p.includes("1 | دورة كلود للأعمال | ورشة تطبيقية مكثفة"));
+  assert.ok(p.includes("2 | المواعيد | الدوحة"));
+  assert.deepEqual(parseRouterAnswer('{"ids":[2,1,2,"1",9,0,1.5]}', 2), [1, 0]);
+  assert.deepEqual(parseRouterAnswer('```json\n{"ids":[]}\n```', 2), []);
+  assert.equal(parseRouterAnswer("not json", 2), null);
+  assert.equal(parseRouterAnswer('{"x":1}', 2), null);
+  assert.equal(parseRouterAnswer('{"ids":[1,2,3,4,5,6,7,8]}', 8)!.length, 6);
+});

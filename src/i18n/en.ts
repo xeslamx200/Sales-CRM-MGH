@@ -1782,6 +1782,7 @@ export const en: Dictionary = {
     tryIt: "Try",
     trying: "Thinking…",
     answer: "Agent's answer",
+    usedTopics: "Topics it relied on",
     handoffNote: "It would hand the chat to a person",
     readyNote: "and a ready message:",
     noReply: "(no text)",

@@ -49,7 +49,7 @@ export async function resumeAiAgent(input: z.input<typeof aiResumeSchema>): Prom
   });
 }
 
-export type AiTryResult = { reply: string; handoff: boolean; handoffReason: string; ready: { id: string; title: string }[]; model: string; ms: number; error: string | null; detail: string };
+export type AiTryResult = { reply: string; handoff: boolean; handoffReason: string; ready: { id: string; title: string }[]; model: string; ms: number; error: string | null; detail: string; topics: string[] };
 
 /** The playground: what the agent would answer to one typed message. Sends nothing to anybody and stores nothing. A provider failure is shown as its code. */
 export async function tryAiAgent(input: z.input<typeof aiTrySchema>): Promise<ActionResult<AiTryResult>> {
@@ -60,11 +60,11 @@ export async function tryAiAgent(input: z.input<typeof aiTrySchema>): Promise<Ac
     try {
       const a = await decideForText(d.companyId, d.text);
       return {
-        reply: a.decision.reply, handoff: a.decision.handoff, handoffReason: a.decision.handoffReason, model: a.model, ms: a.ms, error: null, detail: a.attempts.join(" > "),
+        reply: a.decision.reply, handoff: a.decision.handoff, handoffReason: a.decision.handoffReason, model: a.model, ms: a.ms, error: null, detail: a.attempts.join(" > "), topics: a.topics,
         ready: a.decision.readyMessageIds.map((id) => ({ id, title: a.offered.find((o) => o.id === id)?.title ?? "" })),
       };
     } catch (err) {
-      return { reply: "", handoff: false, handoffReason: "", ready: [], model: "", ms: 0, error: errorCodeOf(err), detail: errorDetailOf(err) };
+      return { reply: "", handoff: false, handoffReason: "", ready: [], model: "", ms: 0, error: errorCodeOf(err), detail: errorDetailOf(err), topics: [] };
     }
   });
 }
