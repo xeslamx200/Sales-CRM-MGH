@@ -1,0 +1,132 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildSystemPrompt, buildTurns, parseDecision, REPLY_MAX } from "../../src/lib/ai/agent.ts";
+import { AiProviderError, ask, askAnthropic, askGemini, normalizeTurns, type Fetch } from "../../src/lib/ai/providers.ts";
+
+const reply = (status: number, body: unknown): Fetch => (async () => new Response(JSON.stringify(body), { status })) as Fetch;
+
+test("the prompt carries the company rules, the approved facts, the ready messages and the customer's name", () => {
+  const p = buildSystemPrompt({
+    companyName: "MGH", customerFirstName: "Sara", now: new Date("2026-12-11T10:00:00Z"),
+    knowledge: [{ title: "Tone", content: "Be warm", kind: "rule" }, { title: "Course A", content: "Price 1000 EGP", kind: "info" }],
+    readyMessages: [{ id: "id-1", title: "Axes", body: "Here are the axes", files: 3 }],
+  });
+  assert.match(p, /MGH/);
+  assert.match(p, /- Tone: Be warm/);
+  assert.match(p, /### Course A\nPrice 1000 EGP/);
+  assert.match(p, /id-1 \| Axes \| Here are the axes \(\+3/);
+  assert.match(p, /Sara/);
+  assert.match(p, /2026-12-11T10:00:00.000Z/);
+});
+
+test("with nothing taught yet the prompt says so instead of leaving the section empty", () => {
+  const p = buildSystemPrompt({ companyName: "X", customerFirstName: "", now: new Date(0), knowledge: [], readyMessages: [] });
+  assert.match(p, /لا توجد معلومات مسجّلة/);
+  assert.match(p, /لا توجد رسائل جاهزة/);
+  assert.match(p, /غير معروف/);
+});
+
+test("one very long entry cannot swallow the whole prompt", () => {
+  const p = buildSystemPrompt({ companyName: "X", customerFirstName: "", now: new Date(0), knowledge: [{ title: "Big", content: "x".repeat(100_000), kind: "info" }], readyMessages: [] });
+  assert.ok(p.length < 12_000);
+});
+
+test("turns: customer and staff and agent messages, files named, empty ones skipped by the provider", () => {
+  const turns = buildTurns([
+    { direction: "inbound", byStaff: false, type: "text", body: "hello" },
+    { direction: "outbound", byStaff: true, type: "text", body: "hi, one moment" },
+    { direction: "outbound", byStaff: false, type: "text", body: "agent answer" },
+    { direction: "inbound", byStaff: false, type: "image", body: null },
+    { direction: "inbound", byStaff: false, type: "audio", body: null, transcript: "what is the price" },
+  ]);
+  assert.deepEqual(turns, [
+    { role: "customer", text: "hello" },
+    { role: "assistant", text: "[موظف] hi, one moment" },
+    { role: "assistant", text: "agent answer" },
+    { role: "customer", text: "[صورة]" },
+    { role: "customer", text: "[رسالة صوتية] what is the price" },
+  ]);
+});
+
+test("normalizeTurns merges the same speaker, drops empties and starts with the customer", () => {
+  assert.deepEqual(normalizeTurns([
+    { role: "assistant", text: "old" }, { role: "customer", text: "a" }, { role: "customer", text: "b" }, { role: "assistant", text: " " }, { role: "assistant", text: "c" },
+  ]), [{ role: "customer", text: "a\nb" }, { role: "assistant", text: "c" }]);
+});
+
+const offered = new Set(["a", "b", "c"]);
+
+test("parseDecision: a normal answer", () => {
+  assert.deepEqual(parseDecision('{"reply":"أهلاً","ready_message_ids":["a"],"handoff":false,"handoff_reason":""}', offered),
+    { reply: "أهلاً", readyMessageIds: ["a"], handoff: false, handoffReason: "" });
+});
+
+test("parseDecision: a code fence is tolerated, unknown ids are dropped, at most two ids", () => {
+  const d = parseDecision('```json\n{"reply":"x","ready_message_ids":["zzz","a","a","b","c"]}\n```', offered);
+  assert.deepEqual(d.readyMessageIds, ["a", "b"]);
+});
+
+test("parseDecision: a hand-over keeps its reason and the reassuring reply", () => {
+  const d = parseDecision('{"reply":"زميلي هيتابع","handoff":true,"handoff_reason":"asks for refund"}', offered);
+  assert.equal(d.handoff, true);
+  assert.equal(d.reply, "زميلي هيتابع");
+  assert.equal(d.handoffReason, "asks for refund");
+});
+
+test("parseDecision: an answer that says nothing becomes a hand-over", () => {
+  const d = parseDecision('{"reply":"","ready_message_ids":["nope"],"handoff":false}', offered);
+  assert.equal(d.handoff, true);
+  assert.equal(d.handoffReason, "no_answer");
+});
+
+test("parseDecision: a reply longer than allowed is handed to a person, not cut in half", () => {
+  const d = parseDecision(JSON.stringify({ reply: "x".repeat(REPLY_MAX + 1) }), offered);
+  assert.equal(d.reply, "");
+  assert.equal(d.handoff, true);
+});
+
+test("parseDecision: anything but the agreed JSON is an error", () => {
+  assert.throws(() => parseDecision("sure, here you go", offered), /ai.bad_json/);
+  assert.throws(() => parseDecision('{"reply": 5}', offered), /ai.bad_json/);
+});
+
+test("Gemini: sends the key in a header, asks for JSON, and reads the text and token counts", async () => {
+  let seen: { url: string; headers: Record<string, string>; body: { contents: { role: string }[]; generationConfig: { responseMimeType: string } } } | null = null;
+  const fetchImpl: Fetch = (async (url: string, init: RequestInit) => {
+    seen = { url, headers: init.headers as Record<string, string>, body: JSON.parse(init.body as string) };
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: "thinking", thought: true }, { text: '{"reply":"hi"}' }] } }],
+      usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 8 },
+    }));
+  }) as Fetch;
+  const r = await askGemini({ apiKey: "k".repeat(30), model: "gemini-flash-latest", request: { system: "s", turns: [{ role: "customer", text: "hello" }] }, fetchImpl });
+  assert.deepEqual(r, { text: '{"reply":"hi"}', tokensIn: 120, tokensOut: 8 });
+  assert.ok(seen!.url.includes("/models/gemini-flash-latest:generateContent"));
+  assert.ok(!seen!.url.includes("kkkk"), "the key is never in the URL");
+  assert.equal(seen!.headers["x-goog-api-key"], "k".repeat(30));
+  assert.equal(seen!.body.generationConfig.responseMimeType, "application/json");
+  assert.equal(seen!.body.contents[0]!.role, "user");
+});
+
+test("Gemini: errors become stable codes with no provider text", async () => {
+  const run = (status: number) => askGemini({ apiKey: "k".repeat(30), model: "m", request: { system: "s", turns: [{ role: "customer", text: "x" }] }, fetchImpl: reply(status, { error: { message: "secret customer text" } }) });
+  await assert.rejects(run(429), (e: AiProviderError) => e.code === "ai.http_429" && !e.message.includes("secret"));
+  await assert.rejects(run(403), (e: AiProviderError) => e.code === "ai.http_403");
+  await assert.rejects(askGemini({ apiKey: "k".repeat(30), model: "m", request: { system: "s", turns: [{ role: "customer", text: "x" }] }, fetchImpl: reply(200, { promptFeedback: { blockReason: "SAFETY" } }) }), (e: AiProviderError) => e.code === "ai.blocked");
+  await assert.rejects(askGemini({ apiKey: "k".repeat(30), model: "m", request: { system: "s", turns: [{ role: "customer", text: "x" }] }, fetchImpl: reply(200, { candidates: [] }) }), (e: AiProviderError) => e.code === "ai.empty");
+});
+
+test("Gemini: a model name that could break out of the URL is refused", async () => {
+  await assert.rejects(askGemini({ apiKey: "k".repeat(30), model: "../x?key=1", request: { system: "s", turns: [{ role: "customer", text: "x" }] }, fetchImpl: reply(200, {}) }), (e: AiProviderError) => e.code === "ai.bad_model");
+});
+
+test("Anthropic: reads the text and usage", async () => {
+  const r = await askAnthropic({ apiKey: "k".repeat(30), model: "claude-haiku-5-5", request: { system: "s", turns: [{ role: "customer", text: "hello" }] },
+    fetchImpl: reply(200, { content: [{ type: "text", text: '{"reply":"ok"}' }], usage: { input_tokens: 50, output_tokens: 5 } }) });
+  assert.deepEqual(r, { text: '{"reply":"ok"}', tokensIn: 50, tokensOut: 5 });
+});
+
+test("ask: no key means a clear 'not configured', picked by provider", async () => {
+  await assert.rejects(ask({ provider: "gemini" }, { system: "s", turns: [{ role: "customer", text: "x" }] }), (e: AiProviderError) => e.code === "ai.not_configured");
+  await assert.rejects(ask({ provider: "anthropic", geminiKey: "k".repeat(30) }, { system: "s", turns: [{ role: "customer", text: "x" }] }), (e: AiProviderError) => e.code === "ai.not_configured");
+});

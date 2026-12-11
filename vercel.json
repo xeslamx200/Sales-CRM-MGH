@@ -3,5 +3,8 @@
   "regions": ["fra1"],
   "functions": {
     "src/app/**/*": { "maxDuration": 60 }
-  }
+  },
+  "crons": [
+    { "path": "/api/cron/ai-agent", "schedule": "* * * * *" }
+  ]
 }

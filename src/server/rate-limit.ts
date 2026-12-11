@@ -18,6 +18,7 @@ export const LIMITS = {
   media_view: [300, 3600],     // per user
   attachment: [60, 3600],      // per user (upload + download links)
   search: [120, 60],           // per user (customer search while typing)
+  ai_try: [20, 60],            // per user (the AI agent playground: each try is a paid model call)
   payment: [60, 3600],         // per user (recording payments)
 } as const satisfies Record<string, readonly [number, number]>;
 export type LimitedAction = keyof typeof LIMITS;

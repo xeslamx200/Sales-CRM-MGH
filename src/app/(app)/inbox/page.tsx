@@ -101,8 +101,8 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
     } else {
       // the latest 200 messages; a long history (imported chats) can be opened 400 more at a time, up to 3,000
       const msgLimit = Math.min(Math.max(Number(str(sp, "msgs")) || 200, 200), 3000);
-      const [msgs, notes, grant, members, leadRow, templates, health, convOfferings, quickReplies] = await Promise.all([
-        supabase.from("messages").select("id, direction, body, message_type, media, status, error_code, error_message, sent_by, sent_at, sender:profiles!messages_sent_by_fkey(full_name), cache:message_media_cache(mime_type), ad:message_referrals(source_type, source_url, headline, body, media_type)")
+      const [msgs, notes, grant, members, leadRow, templates, health, convOfferings, quickReplies, aiState] = await Promise.all([
+        supabase.from("messages").select("id, direction, body, message_type, media, status, error_code, error_message, sent_by, provider_origin, sent_at, sender:profiles!messages_sent_by_fkey(full_name), cache:message_media_cache(mime_type), ad:message_referrals(source_type, source_url, headline, body, media_type)")
           .eq("conversation_id", conv.id).order("sent_at", { ascending: false }).limit(msgLimit),
         supabase.from("conversation_notes").select("id, body, created_at, author:profiles!conversation_notes_author_id_fkey(full_name)")
           .eq("conversation_id", conv.id).order("created_at", { ascending: true }),
@@ -124,6 +124,8 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
         supabase.from("company_offerings").select("id, name, is_active").eq("company_id", conv.company_id).order("name"),
         // the company's switched-on ready messages (the list a salesperson picks from next to the attach button)
         supabase.from("quick_replies").select("id, title, body, attachments").eq("company_id", conv.company_id).eq("is_active", true).order("title"),
+        // set when the AI agent handed this conversation to a person (before migration 1038 the table is missing: the banner simply never shows)
+        supabase.from("ai_agent_state").select("paused, reason").eq("conversation_id", conv.id).eq("paused", true).maybeSingle(),
       ]);
       const lead: LeadPanelData | null = leadRow ? {
         id: leadRow.id, companyId: conv.company_id, title: leadRow.title, status: leadRow.status, interest: leadRow.interest,
@@ -159,7 +161,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           messages={(msgs.data ?? []).reverse().map((m): ThreadMessage => ({
             id: m.id, direction: m.direction, body: m.body, type: m.message_type, status: m.status,
             errorCode: m.error_code, errorMessage: m.error_message, sentAt: m.sent_at,
-            sender: m.sender?.full_name ?? null, echo: m.direction === "outbound" && !m.sent_by,
+            sender: m.sender?.full_name ?? null, ai: m.provider_origin === "ai_agent", echo: m.direction === "outbound" && !m.sent_by && m.provider_origin !== "ai_agent",
             media: mediaInfo(m.media, m.cache?.mime_type ?? null),
             ad: m.ad ? { type: m.ad.source_type, url: m.ad.source_url, headline: m.ad.headline, body: m.ad.body } : null,
           }))}
@@ -176,6 +178,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
             id: q.id, title: q.title, body: q.body,
             files: parseFiles(q.attachments).map((f) => ({ mimeType: f.mimeType, filename: f.filename, size: f.size })),
           }))}
+          aiPaused={aiState.data ? { reason: aiState.data.reason } : null}
           credentialError={health.data?.status === "error"}
           olderHref={(msgs.data ?? []).length >= msgLimit && msgLimit < 3000 ? olderLink(msgLimit + 400) : null}
           moveTargets={moveTargets}

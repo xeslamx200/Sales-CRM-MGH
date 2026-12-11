@@ -7,22 +7,12 @@ import { getViewer, isManagerOf } from "@/server/auth/viewer";
 import { OUTBOUND_MEDIA } from "@/lib/whatsapp/graph.ts";
 import { MEDIA_BUCKET, assertMayReplyNow, storageKeyName } from "@/server/whatsapp/media";
 import { sendOutbound } from "@/server/whatsapp/send";
-import { QUICK_REPLY_MAX_FILES, planQuickReply, renderQuickReplyText, subRequestId, type QuickReplyFile } from "@/lib/quick-replies.ts";
+import { QUICK_REPLY_MAX_FILES, parseFiles, planQuickReply, renderQuickReplyText, subRequestId, type QuickReplyFile } from "@/lib/quick-replies.ts";
 import type { Json } from "@/types/database";
 
 const prefixOf = (companyId: string) => `quick-replies/${companyId}/`;
 
-/** The files of a stored ready message (the database holds snake_case JSON). */
-export function parseFiles(json: Json): QuickReplyFile[] {
-  if (!Array.isArray(json)) return [];
-  const out: QuickReplyFile[] = [];
-  for (const x of json) {
-    if (typeof x !== "object" || x === null || Array.isArray(x)) continue;
-    const { storage_path: path, mime_type: mimeType, filename, size } = x as Record<string, unknown>;
-    if (typeof path === "string" && typeof mimeType === "string" && typeof filename === "string" && typeof size === "number") out.push({ path, mimeType, filename, size });
-  }
-  return out;
-}
+export { parseFiles };
 
 const toJson = (files: QuickReplyFile[]): Json => files.map((f) => ({ storage_path: f.path, mime_type: f.mimeType, filename: f.filename, size: f.size }));
 

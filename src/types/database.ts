@@ -1009,14 +1009,14 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "body": string | null,"client_request_id": string | null,"conversation_id": string,"created_at": string,"direction": Database["public"]['Enums']["message_direction"],"error_code": string | null,"error_message": string | null,"id": string,"is_sandbox": boolean,"is_simulated": boolean,"media": Json | null,"message_type": string,"sent_at": string,"sent_by": string | null,"status": Database["public"]['Enums']["message_status"],"status_updated_at": string | null,"wa_message_id": string | null
+                    "body": string | null,"client_request_id": string | null,"conversation_id": string,"created_at": string,"direction": Database["public"]['Enums']["message_direction"],"error_code": string | null,"error_message": string | null,"id": string,"is_sandbox": boolean,"is_simulated": boolean,"media": Json | null,"message_type": string,"provider_origin": string | null,"sent_at": string,"sent_by": string | null,"status": Database["public"]['Enums']["message_status"],"status_updated_at": string | null,"wa_message_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "body"?: string | null,"client_request_id"?: string | null,"conversation_id": string,"created_at"?: string,"direction": Database["public"]['Enums']["message_direction"],"error_code"?: string | null,"error_message"?: string | null,"id"?: string,"is_sandbox"?: boolean,"is_simulated"?: boolean,"media"?: Json | null,"message_type"?: string,"sent_at"?: string,"sent_by"?: string | null,"status": Database["public"]['Enums']["message_status"],"status_updated_at"?: string | null,"wa_message_id"?: string | null
+                    "body"?: string | null,"client_request_id"?: string | null,"conversation_id": string,"created_at"?: string,"direction": Database["public"]['Enums']["message_direction"],"error_code"?: string | null,"error_message"?: string | null,"id"?: string,"is_sandbox"?: boolean,"is_simulated"?: boolean,"media"?: Json | null,"message_type"?: string,"provider_origin"?: string | null,"sent_at"?: string,"sent_by"?: string | null,"status": Database["public"]['Enums']["message_status"],"status_updated_at"?: string | null,"wa_message_id"?: string | null
                   }
                   Update: {
-                    "body"?: string | null,"client_request_id"?: string | null,"conversation_id"?: string,"created_at"?: string,"direction"?: Database["public"]['Enums']["message_direction"],"error_code"?: string | null,"error_message"?: string | null,"id"?: string,"is_sandbox"?: boolean,"is_simulated"?: boolean,"media"?: Json | null,"message_type"?: string,"sent_at"?: string,"sent_by"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"status_updated_at"?: string | null,"wa_message_id"?: string | null
+                    "body"?: string | null,"client_request_id"?: string | null,"conversation_id"?: string,"created_at"?: string,"direction"?: Database["public"]['Enums']["message_direction"],"error_code"?: string | null,"error_message"?: string | null,"id"?: string,"is_sandbox"?: boolean,"is_simulated"?: boolean,"media"?: Json | null,"message_type"?: string,"provider_origin"?: string | null,"sent_at"?: string,"sent_by"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"status_updated_at"?: string | null,"wa_message_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -1102,6 +1102,106 @@ isOneToOne: false
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ai_agent_accounts": {
+                  Row: {
+                    "whatsapp_account_id": string,"enabled": boolean,"test_mode": boolean,"updated_by": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "whatsapp_account_id": string,"enabled"?: boolean,"test_mode"?: boolean,"updated_by"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "whatsapp_account_id"?: string,"enabled"?: boolean,"test_mode"?: boolean,"updated_by"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_agent_accounts_whatsapp_account_id_fkey"
+      columns: ["whatsapp_account_id"]
+isOneToOne: false
+      referencedRelation: "whatsapp_accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ai_agent_test_conversations": {
+                  Row: {
+                    "conversation_id": string,"added_by": string | null,"created_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conversation_id": string,"added_by"?: string | null,"created_at"?: string
+                  }
+                  Update: {
+                    "conversation_id"?: string,"added_by"?: string | null,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_agent_test_conversations_conversation_id_fkey"
+      columns: ["conversation_id"]
+isOneToOne: false
+      referencedRelation: "conversations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ai_agent_knowledge": {
+                  Row: {
+                    "id": string,"company_id": string,"title": string,"content": string,"kind": string,"is_active": boolean,"created_by": string | null,"updated_by": string | null,"created_at": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"title": string,"content": string,"id"?: string,"kind"?: string,"is_active"?: boolean,"created_by"?: string | null,"updated_by"?: string | null,"created_at"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "id"?: string,"company_id"?: string,"title"?: string,"content"?: string,"kind"?: string,"is_active"?: boolean,"created_by"?: string | null,"updated_by"?: string | null,"created_at"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_agent_knowledge_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ai_agent_state": {
+                  Row: {
+                    "conversation_id": string,"paused": boolean,"reason": string | null,"paused_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conversation_id": string,"paused"?: boolean,"reason"?: string | null,"paused_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "conversation_id"?: string,"paused"?: boolean,"reason"?: string | null,"paused_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_agent_state_conversation_id_fkey"
+      columns: ["conversation_id"]
+isOneToOne: false
+      referencedRelation: "conversations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ai_agent_runs": {
+                  Row: {
+                    "id": string,"conversation_id": string,"trigger_message_id": string,"status": string,"attempts": number,"model": string | null,"tokens_in": number | null,"tokens_out": number | null,"reply_preview": string | null,"error_code": string | null,"created_at": string,"finished_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conversation_id": string,"trigger_message_id": string,"id"?: string,"status"?: string,"attempts"?: number,"model"?: string | null,"tokens_in"?: number | null,"tokens_out"?: number | null,"reply_preview"?: string | null,"error_code"?: string | null,"created_at"?: string,"finished_at"?: string | null
+                  }
+                  Update: {
+                    "id"?: string,"conversation_id"?: string,"trigger_message_id"?: string,"status"?: string,"attempts"?: number,"model"?: string | null,"tokens_in"?: number | null,"tokens_out"?: number | null,"reply_preview"?: string | null,"error_code"?: string | null,"created_at"?: string,"finished_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_agent_runs_conversation_id_fkey"
+      columns: ["conversation_id"]
+isOneToOne: false
+      referencedRelation: "conversations"
       referencedColumns: ["id"]
     }
                   ]
@@ -1652,6 +1752,45 @@ isOneToOne: false
                            },
 "save_builtin_role":
 { Args: { "p_company_id": string,"p_hidden_nav": (string)[],"p_permissions": Json,"p_role": Database["public"]['Enums']["app_role"] }; Returns: undefined
+                           },
+"set_ai_agent_account":
+{ Args: { "p_account_id": string,"p_enabled": boolean,"p_test_mode": boolean }; Returns: undefined
+                           },
+"set_ai_test_conversation":
+{ Args: { "p_conversation_id": string,"p_on": boolean }; Returns: undefined
+                           },
+"save_ai_knowledge":
+{ Args: { "p_company_id": string,"p_content": string,"p_id": string,"p_is_active": boolean,"p_kind": string,"p_title": string }; Returns: string
+                           },
+"delete_ai_knowledge":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
+"resume_ai_agent":
+{ Args: { "p_conversation_id": string }; Returns: undefined
+                           },
+"ai_agent_numbers":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "company_id": string,"display_name": string,"enabled": boolean,"id": string,"phone_e164": string,"test_mode": boolean
+            }[]
+                           },
+"ai_agent_candidates":
+{ Args: { "p_limit": number }; Returns: {
+              "company_id": string,"conversation_id": string,"trigger_message_id": string,"whatsapp_account_id": string
+            }[]
+                           },
+"ai_agent_claim":
+{ Args: { "p_conversation_id": string,"p_trigger_message_id": string }; Returns: string
+                           },
+"ai_agent_finish":
+{ Args: { "p_error_code": string,"p_model": string,"p_reply_preview": string,"p_run_id": string,"p_status": string,"p_tokens_in": number,"p_tokens_out": number }; Returns: undefined
+                           },
+"ai_agent_queue_message":
+{ Args: { "p_body": string,"p_client_request_id": string,"p_conversation_id": string,"p_media": Json,"p_message_type": string,"p_trigger_message_id": string }; Returns: {
+              "already_queued": boolean,"message_id": string,"phone_number_id": string,"to_bsuid": string,"to_wa_id": string
+            }[]
+                           },
+"ai_agent_handoff":
+{ Args: { "p_conversation_id": string,"p_reason": string }; Returns: undefined
                            },
 "save_quick_reply":
 { Args: { "p_attachments": Json,"p_body": string,"p_company_id": string,"p_id": string,"p_is_active": boolean,"p_title": string }; Returns: string

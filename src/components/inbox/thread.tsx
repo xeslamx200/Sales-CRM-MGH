@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertCircle, ArrowLeftRight, Check, CheckCheck, ChevronDown, Clock, Lock, RotateCw, Send, Smartphone, StickyNote, Target, UserCheck, UserMinus,
+  AlertCircle, ArrowLeftRight, Bot, Check, CheckCheck, ChevronDown, Clock, Lock, RotateCw, Send, Smartphone, StickyNote, Target, UserCheck, UserMinus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -28,12 +28,15 @@ import { fmt } from "@/i18n";
 import { VoiceRecorder } from "@/components/inbox/voice-recorder";
 import { AttachButton, MessageMedia, TemplateComposer, type MessageMediaInfo, type TemplateOption } from "@/components/inbox/media-and-templates";
 import { LeadPanel, type LeadPanelData } from "@/components/inbox/lead-panel";
+import { resumeAiAgent } from "@/actions/ai-agent";
 import { QuickReplyPicker, type PickerReply } from "@/components/quick-replies/picker";
 import type { Enums } from "@/types/database";
 
 export type ThreadMessage = {
   id: string; direction: Enums<"message_direction">; body: string | null; type: string; status: Enums<"message_status">;
   errorCode: string | null; errorMessage: string | null; sentAt: string; sender: string | null; echo: boolean;
+  /** Written by the AI agent (not a person, not the phone app). */
+  ai?: boolean;
   media: MessageMediaInfo | null;
   /** The Facebook / Instagram ad or post this first message came from (click-to-WhatsApp). */
   ad?: { type: string | null; url: string | null; headline: string | null; body: string | null } | null;
@@ -66,7 +69,7 @@ function StatusIcon({ status }: { status: Enums<"message_status"> }) {
 
 export function ConversationThread({
   conversation: c, messages, notes, viewerId, canReply, windowOpen, canAssignOthers, assignees, timeZone,
-  lead, moveTargets, templates, credentialError, olderHref = null, quickReplies = [],
+  lead, moveTargets, templates, credentialError, olderHref = null, quickReplies = [], aiPaused = null,
 }: {
   conversation: Conversation; messages: ThreadMessage[]; notes: ThreadNote[]; viewerId: string; canReply: boolean;
   windowOpen: boolean; canAssignOthers: boolean; assignees: { value: string; label: string }[]; timeZone: string;
@@ -74,6 +77,8 @@ export function ConversationThread({
   templates: TemplateOption[]; credentialError: boolean; olderHref?: string | null;
   /** The company's active ready messages (picked next to the attach button). */
   quickReplies?: PickerReply[];
+  /** The AI agent handed this conversation to a person and stays quiet until someone gives it back. */
+  aiPaused?: { reason: string | null } | null;
 }) {
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -254,7 +259,7 @@ export function ConversationThread({
               )}>
                 {item.m.direction === "outbound" && (
                   <p className="mb-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                    {item.m.echo ? <><Smartphone className="size-3" />{t.inbox.fromPhoneApp}</> : item.m.sender}
+                    {item.m.ai ? <><Bot className="size-3" />{t.aiAgent.messageLabel}</> : item.m.echo ? <><Smartphone className="size-3" />{t.inbox.fromPhoneApp}</> : item.m.sender}
                   </p>
                 )}
                 {item.m.ad && (
@@ -284,7 +289,7 @@ export function ConversationThread({
                 {item.m.status === "failed" && (
                   <div className="mt-1 flex items-center justify-between gap-2 text-xs text-destructive">
                     <span>{t.inbox.failed}{item.m.errorCode && <> (<span className="ltr-nums">{item.m.errorCode}</span>)</>}</span>
-                    {!item.m.echo && item.m.type === "text" && (
+                    {!item.m.echo && !item.m.ai && item.m.type === "text" && (
                       <Button size="xs" variant="outline" disabled={pending || Boolean(composerBlocked)}
                         onClick={() => start(async () => {
                           const res = await resendMessage({ messageId: item.m.id, clientRequestId: crypto.randomUUID() });
@@ -313,6 +318,18 @@ export function ConversationThread({
         </div>
 
         <footer className="border-t bg-card p-3">
+          {aiPaused && (
+            <Alert className="mb-2" data-testid="ai-paused-banner">
+              <Bot />
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                <span>{t.aiAgent.paused}{aiPaused.reason ? ` — ${fmt(t.aiAgent.pausedWhy, { reason: aiPaused.reason })}` : ""}</span>
+                <Button size="xs" variant="outline" disabled={pending} onClick={() => start(async () => {
+                  const res = await resumeAiAgent({ conversationId: c.id });
+                  if (!res.ok) toast.error(res.error); else { toast.success(t.aiAgent.resumed); router.refresh(); }
+                })}>{t.aiAgent.resume}</Button>
+              </AlertDescription>
+            </Alert>
+          )}
           {credentialError && (
             <Alert variant="destructive" className="mb-2">
               <AlertCircle />

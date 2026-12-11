@@ -10,6 +10,7 @@ import nextTs from "eslint-config-next/typescript";
 const SERVICE_ROLE_ALLOWED = [
   "src/server/supabase/admin.ts",
   "src/server/whatsapp/**",
+  "src/server/ai-agent/**",   // the AI agent's worker (driven by the cron route; every send goes through the guarded ai_agent_queue_message)
   "src/server/auth/invite.ts",
   "src/server/auth/people.ts",
   "src/server/rate-limit.ts",

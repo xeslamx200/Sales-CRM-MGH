@@ -58,6 +58,16 @@ export const serverSchemas = {
     KAPSO_API_KEY: z.string().min(20),
     KAPSO_SEND_ALLOWLIST: z.string().min(1),
   }),
+  /**
+   * The AI agent's language model. AI_PROVIDER picks the service ("gemini" by default, or "anthropic"); only the key of the chosen provider is
+   * needed (checked when the agent runs, with a clear error that names the variable, never its value). AI_MODEL overrides the provider's default model.
+   */
+  ai: z.object({
+    AI_PROVIDER: z.enum(["gemini", "anthropic"]).default("gemini"),
+    AI_MODEL: z.string().min(1).max(100).optional(),
+    GEMINI_API_KEY: z.string().min(20).optional(),
+    ANTHROPIC_API_KEY: z.string().min(20).optional(),
+  }),
 } as const;
 
 export class EnvError extends Error {

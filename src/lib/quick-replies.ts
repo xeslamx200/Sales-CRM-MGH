@@ -5,6 +5,18 @@
 
 export type QuickReplyFile = { path: string; mimeType: string; filename: string; size: number };
 
+/** The files of a stored ready message (the database holds snake_case JSON). */
+export function parseFiles(json: unknown): QuickReplyFile[] {
+  if (!Array.isArray(json)) return [];
+  const out: QuickReplyFile[] = [];
+  for (const x of json) {
+    if (typeof x !== "object" || x === null || Array.isArray(x)) continue;
+    const { storage_path: path, mime_type: mimeType, filename, size } = x as Record<string, unknown>;
+    if (typeof path === "string" && typeof mimeType === "string" && typeof filename === "string" && typeof size === "number") out.push({ path, mimeType, filename, size });
+  }
+  return out;
+}
+
 /** What goes out, in order: a text message, or the file at `index` with an optional caption. */
 export type PlannedMessage = { kind: "text"; body: string } | { kind: "file"; index: number; caption: string | null };
 
