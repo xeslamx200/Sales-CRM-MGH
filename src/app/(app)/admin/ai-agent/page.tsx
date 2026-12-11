@@ -38,6 +38,10 @@ export default async function AiAgentPage() {
     replied: t.aiAgent.statusReplied, handoff: t.aiAgent.statusHandoff, skipped: t.aiAgent.statusSkipped, error: t.aiAgent.statusError, running: t.aiAgent.statusRunning,
   };
   const tz = companies[0]?.timezone ?? "UTC";
+  // the playground starts on the company being worked in, else the one that has information (trying a company with none is a common mix-up)
+  const items = (id: string) => (knowledge.data ?? []).filter((k) => k.company_id === id && k.is_active).length;
+  const defaultCompanyId = (viewer.activeCompany && companies.some((c) => c.id === viewer.activeCompany!.id) ? viewer.activeCompany.id : null)
+    ?? [...companies].sort((a, b) => items(b.id) - items(a.id))[0]?.id ?? "";
 
   return (
     <>
@@ -116,7 +120,7 @@ export default async function AiAgentPage() {
             <h2 className="text-base font-semibold">{t.aiAgent.playground}</h2>
             <p className="text-sm text-muted-foreground">{t.aiAgent.playgroundHint}</p>
           </div>
-          <Playground companies={options} />
+          <Playground companies={options.map((o) => ({ ...o, items: (knowledge.data ?? []).filter((k) => k.company_id === o.value && k.is_active).length }))} defaultCompanyId={defaultCompanyId} />
         </section>
 
         <section className="flex flex-col gap-3">

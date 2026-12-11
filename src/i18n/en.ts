@@ -1783,6 +1783,7 @@ export const en: Dictionary = {
     trying: "Thinking…",
     answer: "Agent's answer",
     usedTopics: "Topics it relied on",
+    noItemsForCompany: "“{company}” has no information for the agent, so it will hand over every question. Pick the company you added the information to in the list above.",
     handoffNote: "It would hand the chat to a person",
     readyNote: "and a ready message:",
     noReply: "(no text)",

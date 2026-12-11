@@ -10,9 +10,10 @@ import { tryAiAgent, type AiTryResult } from "@/actions/ai-agent";
 import { fmt } from "@/i18n";
 
 /** Try the agent with a typed customer message: shows its answer only, nothing is sent or saved. */
-export function Playground({ companies }: { companies: { value: string; label: string }[] }) {
+export function Playground({ companies, defaultCompanyId }: { companies: { value: string; label: string; items: number }[]; defaultCompanyId: string }) {
   const { t } = useI18n();
-  const [companyId, setCompanyId] = useState(companies[0]?.value ?? "");
+  const [companyId, setCompanyId] = useState(defaultCompanyId || companies[0]?.value || "");
+  const selected = companies.find((c) => c.value === companyId);
   const [text, setText] = useState("");
   const [out, setOut] = useState<AiTryResult | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -26,11 +27,15 @@ export function Playground({ companies }: { companies: { value: string; label: s
   return (
     <div className="flex flex-col gap-3">
       {companies.length > 1 && (
-        <Select value={companyId} onValueChange={setCompanyId}>
-          <SelectTrigger className="w-full sm:w-64" aria-label={t.common.company}><SelectValue /></SelectTrigger>
-          <SelectContent>{companies.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
-        </Select>
+        <div className="flex flex-col gap-1.5">
+          <Label>{t.common.company}</Label>
+          <Select value={companyId} onValueChange={setCompanyId}>
+            <SelectTrigger className="w-full sm:w-64" aria-label={t.common.company}><SelectValue /></SelectTrigger>
+            <SelectContent>{companies.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
       )}
+      {selected && selected.items === 0 && <p role="alert" className="text-sm text-amber-800">{fmt(t.aiAgent.noItemsForCompany, { company: selected.label })}</p>}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="ai-try">{t.aiAgent.playground}</Label>
         <Textarea id="ai-try" value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={1000} dir="auto" placeholder={t.aiAgent.playgroundPlaceholder} disabled={pending} />
