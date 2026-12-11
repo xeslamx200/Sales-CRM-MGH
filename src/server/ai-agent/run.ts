@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { createAdminClient } from "@/server/supabase/admin";
 import { serverEnv } from "@/server/env";
 import { MEDIA_BUCKET } from "@/server/whatsapp/media";
-import { decideForConversation, errorCodeOf, type AgentAnswer } from "@/server/ai-agent/decide";
+import { decideForConversation, errorCodeOf, errorDetailOf, type AgentAnswer } from "@/server/ai-agent/decide";
 import { OUTBOUND_MEDIA } from "@/lib/whatsapp/graph.ts";
 import { isOggOpus } from "@/lib/audio/ogg-opus.ts";
 import { isRecipientAllowed, parseSendAllowlist, sendKapsoMedia, sendKapsoText, uploadKapsoMedia, type KapsoSendResult } from "@/lib/kapso/send.ts";
@@ -104,6 +104,7 @@ export async function handleCandidate(db: Db, c: { conversation_id: string; trig
 
     // 2. ask the model
     answer = await decideForConversation(c.conversation_id);
+    console.info("[ai-agent] model", { model: answer.model, ms: answer.ms, attempts: answer.attempts.join(" > "), tokensIn: answer.tokensIn, tokensOut: answer.tokensOut });
     const { plan, copies } = planOutgoing(answer, c.conversation_id, runId, conv.contact?.full_name ?? null, hash);
     const preview = (answer.decision.reply || answer.decision.handoffReason || "").slice(0, 400);
 
@@ -134,7 +135,7 @@ export async function handleCandidate(db: Db, c: { conversation_id: string; trig
     return "replied";
   } catch (err) {
     const code = errorCodeOf(err);
-    console.warn("[ai-agent] run failed", { code });
+    console.warn("[ai-agent] run failed", { code, detail: errorDetailOf(err) });
     await finish(db, runId, "error", answer, null, code);
     return "error";
   }

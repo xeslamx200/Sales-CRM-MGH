@@ -100,7 +100,7 @@ test("Gemini: sends the key in a header, asks for JSON, and reads the text and t
     }));
   }) as Fetch;
   const r = await askGemini({ apiKey: "k".repeat(30), model: "gemini-flash-latest", request: { system: "s", turns: [{ role: "customer", text: "hello" }] }, fetchImpl });
-  assert.deepEqual(r, { text: '{"reply":"hi"}', tokensIn: 120, tokensOut: 8 });
+  assert.deepEqual(r, { text: '{"reply":"hi"}', tokensIn: 120, tokensOut: 8, tokensThought: null });
   assert.ok(seen!.url.includes("/models/gemini-flash-latest:generateContent"));
   assert.ok(!seen!.url.includes("kkkk"), "the key is never in the URL");
   assert.equal(seen!.headers["x-goog-api-key"], "k".repeat(30));
@@ -161,4 +161,31 @@ test("askGemini turns thinking off, and asks again without that setting when the
   assert.equal(r.text, "{\"reply\":\"x\"}");
   assert.deepEqual(bodies[0]!.generationConfig.thinkingConfig, { thinkingBudget: 0 });
   assert.equal(bodies[1]!.generationConfig.thinkingConfig, undefined);
+});
+
+import { pickGeminiModels } from "../../src/lib/ai/providers.ts";
+test("pickGeminiModels: newest stable flash, then newest stable flash-lite; previews and special models are skipped", () => {
+  const names = ["models/gemini-2.0-flash", "models/gemini-2.5-flash", "models/gemini-2.5-flash-lite", "models/gemini-3-flash-preview", "models/gemini-2.5-flash-image", "models/gemini-2.5-pro", "models/gemini-2.5-flash-preview-tts", "models/gemini-2.0-flash-lite"];
+  assert.deepEqual(pickGeminiModels(names), ["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+  assert.deepEqual(pickGeminiModels(["models/gemma-3"]), []);
+});
+
+test("ask: a slow first model is followed by the next one; a refused key is not retried", async () => {
+  const calls: string[] = [];
+  const mk = (first: () => Response | Promise<Response>): Fetch => async (url) => {
+    const u = String(url);
+    calls.push(u.includes(":generateContent") ? u.split("/models/")[1]!.split(":")[0]! : "list");
+    if (u.includes("/models?")) return new Response(JSON.stringify({ models: [
+      { name: "models/gemini-2.5-flash", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-2.5-flash-lite", supportedGenerationMethods: ["generateContent"] }] }), { status: 200 });
+    if (u.includes("gemini-2.5-flash:")) return first();
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }), { status: 200 });
+  };
+  const req = { system: "s", turns: [{ role: "customer" as const, text: "hi" }] };
+  const slow = await ask({ provider: "gemini", geminiKey: "k".repeat(30) }, req, mk(() => { const e = new Error("t"); e.name = "TimeoutError"; throw e; }));
+  assert.equal(slow.model, "gemini-2.5-flash-lite");
+  assert.deepEqual(slow.attempts, ["gemini-2.5-flash:ai.timeout", "gemini-2.5-flash-lite:ok"]);
+  calls.length = 0;
+  await assert.rejects(ask({ provider: "gemini", geminiKey: "k".repeat(30) }, req, mk(() => new Response("{}", { status: 403 }))), (e: AiProviderError) => e.code === "ai.http_403" && e.detail === "gemini-2.5-flash:ai.http_403");
+  assert.ok(!calls.includes("gemini-2.5-flash-lite"), "a refused key is not tried again on another model");
 });

@@ -6,11 +6,13 @@
 
 export type Turn = { role: "customer" | "assistant"; text: string };
 export type LlmRequest = { system: string; turns: Turn[]; maxTokens?: number };
-export type LlmResult = { text: string; tokensIn: number | null; tokensOut: number | null };
+export type LlmResult = { text: string; tokensIn: number | null; tokensOut: number | null; tokensThought?: number | null };
 export type Fetch = typeof fetch;
 
 export class AiProviderError extends Error {
   readonly code: string;
+  /** what each model tried answered, e.g. "gemini-2.5-flash:ai.timeout > gemini-2.5-flash-lite:ai.http_429" (codes only) */
+  detail = "";
   constructor(code: string) { super(code); this.code = code; this.name = "AiProviderError"; }
 }
 
@@ -70,7 +72,7 @@ export async function askGemini(opts: { apiKey: string; model: string; request: 
   const parts = json.candidates?.[0]?.content?.parts ?? [];
   const text = parts.filter((p) => p.thought !== true && typeof p.text === "string").map((p) => p.text as string).join("").trim();
   if (!text) throw new AiProviderError("ai.empty");
-  return { text, tokensIn: num(json.usageMetadata?.promptTokenCount), tokensOut: num(json.usageMetadata?.candidatesTokenCount) };
+  return { text, tokensIn: num(json.usageMetadata?.promptTokenCount), tokensOut: num(json.usageMetadata?.candidatesTokenCount), tokensThought: num(json.usageMetadata?.thoughtsTokenCount) };
 }
 
 export async function askAnthropic(opts: { apiKey: string; model: string; request: LlmRequest; fetchImpl?: Fetch; timeoutMs?: number }): Promise<LlmResult> {
@@ -88,12 +90,70 @@ export async function askAnthropic(opts: { apiKey: string; model: string; reques
 }
 
 export type ProviderConfig = { provider: "gemini" | "anthropic"; model?: string; geminiKey?: string; anthropicKey?: string };
+export type AskResult = LlmResult & { model: string; ms: number; attempts: string[] };
 
-/** Ask the configured provider. A missing key is a clear, content-free error (the agent simply does nothing until the key is set). */
-export function ask(config: ProviderConfig, request: LlmRequest, fetchImpl?: Fetch): Promise<LlmResult & { model: string }> {
-  const model = config.model ?? DEFAULT_MODELS[config.provider];
+/**
+ * From the names the Gemini API lists, the models to try in order: the newest stable "flash" (quality), then the newest stable "flash-lite" (speed,
+ * the fallback). Previews, experiments and special-purpose models are skipped: their latency and availability change without notice.
+ */
+export function pickGeminiModels(names: readonly string[]): string[] {
+  const rank = (suffix: "flash" | "flash-lite") => names
+    .map((n) => n.replace(/^models\//, ""))
+    .map((n) => ({ n, m: new RegExp(`^gemini-(\\d+(?:\\.\\d+)?)-${suffix}$`).exec(n) }))
+    .filter((x): x is { n: string; m: RegExpExecArray } => x.m !== null)
+    .sort((a, b) => Number(b.m[1]) - Number(a.m[1]))[0]?.n;
+  return [rank("flash"), rank("flash-lite")].filter((x): x is string => Boolean(x));
+}
+
+const FALLBACK_GEMINI = ["gemini-flash-latest", "gemini-flash-lite-latest"];
+let modelCache: { at: number; models: string[] } | null = null;
+
+async function geminiChain(apiKey: string, fetchImpl: Fetch): Promise<string[]> {
+  if (modelCache && Date.now() - modelCache.at < 10 * 60_000) return modelCache.models;
+  let models = FALLBACK_GEMINI;
+  try {
+    const res = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": apiKey }, signal: AbortSignal.timeout(5_000) });
+    if (res.ok) {
+      const json = await res.json() as { models?: { name?: unknown; supportedGenerationMethods?: unknown }[] };
+      const names = (json.models ?? []).filter((m) => typeof m.name === "string" && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent")).map((m) => m.name as string);
+      const picked = pickGeminiModels(names);
+      if (picked.length > 0) models = picked;
+    }
+  } catch { /* the list is a convenience: the aliases below always exist */ }
+  modelCache = { at: Date.now(), models };
+  return models;
+}
+
+/** Worth asking another model: the first one was slow, overloaded, down or answered nothing. (A refused key or request would fail the same way.) */
+const RETRIABLE = /^ai\.(timeout|network|empty|http_429|http_5\d\d)$/;
+
+/**
+ * Ask the configured provider. Gemini: each model gets 18 s; when one is slow or overloaded the next (a lighter, faster one) is asked, so a slow
+ * moment on one model costs seconds, not a failed reply. A missing key is a clear, content-free error (the agent simply does nothing until the key is set).
+ */
+export async function ask(config: ProviderConfig, request: LlmRequest, fetchImpl: Fetch = fetch): Promise<AskResult> {
   const key = config.provider === "gemini" ? config.geminiKey : config.anthropicKey;
-  if (!key) return Promise.reject(new AiProviderError("ai.not_configured"));
-  const run = config.provider === "gemini" ? askGemini : askAnthropic;
-  return run({ apiKey: key, model, request, fetchImpl }).then((r) => ({ ...r, model }));
+  if (!key) throw new AiProviderError("ai.not_configured");
+  const started = Date.now();
+  const chain = config.provider === "gemini"
+    ? (config.model ? [config.model] : await geminiChain(key, fetchImpl))
+    : [config.model ?? DEFAULT_MODELS.anthropic];
+  const attempts: string[] = [];
+  let last: AiProviderError | null = null;
+  for (const model of chain) {
+    try {
+      const run = config.provider === "gemini" ? askGemini : askAnthropic;
+      const r = await run({ apiKey: key, model, request, fetchImpl, timeoutMs: config.provider === "gemini" ? 18_000 : 40_000 });
+      attempts.push(`${model}:ok`);
+      return { ...r, model, ms: Date.now() - started, attempts };
+    } catch (err) {
+      const e = err instanceof AiProviderError ? err : new AiProviderError("ai.failed");
+      attempts.push(`${model}:${e.code}`);
+      last = e;
+      if (!RETRIABLE.test(e.code)) break;
+    }
+  }
+  const failure = new AiProviderError(last?.code ?? "ai.failed");
+  failure.detail = attempts.join(" > ");
+  throw failure;
 }

@@ -5,7 +5,7 @@ import { AppError, check, runAction, type ActionResult } from "@/server/action";
 import { createClient } from "@/server/supabase/server";
 import { getViewer, isManagerOf } from "@/server/auth/viewer";
 import { limitUser } from "@/server/rate-limit";
-import { decideForText, errorCodeOf } from "@/server/ai-agent/decide";
+import { decideForText, errorCodeOf, errorDetailOf } from "@/server/ai-agent/decide";
 import { aiAccountSchema, aiIdSchema, aiKnowledgeSaveSchema, aiResumeSchema, aiTrySchema } from "@/schemas/ai-agent";
 
 /** Switch the agent on/off for one WhatsApp number (managers); taking it out of test mode is an admin's decision, enforced by the database. */
@@ -49,7 +49,7 @@ export async function resumeAiAgent(input: z.input<typeof aiResumeSchema>): Prom
   });
 }
 
-export type AiTryResult = { reply: string; handoff: boolean; handoffReason: string; ready: { id: string; title: string }[]; model: string; error: string | null };
+export type AiTryResult = { reply: string; handoff: boolean; handoffReason: string; ready: { id: string; title: string }[]; model: string; ms: number; error: string | null; detail: string };
 
 /** The playground: what the agent would answer to one typed message. Sends nothing to anybody and stores nothing. A provider failure is shown as its code. */
 export async function tryAiAgent(input: z.input<typeof aiTrySchema>): Promise<ActionResult<AiTryResult>> {
@@ -60,11 +60,11 @@ export async function tryAiAgent(input: z.input<typeof aiTrySchema>): Promise<Ac
     try {
       const a = await decideForText(d.companyId, d.text);
       return {
-        reply: a.decision.reply, handoff: a.decision.handoff, handoffReason: a.decision.handoffReason, model: a.model, error: null,
+        reply: a.decision.reply, handoff: a.decision.handoff, handoffReason: a.decision.handoffReason, model: a.model, ms: a.ms, error: null, detail: a.attempts.join(" > "),
         ready: a.decision.readyMessageIds.map((id) => ({ id, title: a.offered.find((o) => o.id === id)?.title ?? "" })),
       };
     } catch (err) {
-      return { reply: "", handoff: false, handoffReason: "", ready: [], model: "", error: errorCodeOf(err) };
+      return { reply: "", handoff: false, handoffReason: "", ready: [], model: "", ms: 0, error: errorCodeOf(err), detail: errorDetailOf(err) };
     }
   });
 }

@@ -39,10 +39,10 @@ export function Playground({ companies }: { companies: { value: string; label: s
         {pending ? <Loader2 className="animate-spin" /> : <Sparkles />}{pending ? t.aiAgent.trying : t.aiAgent.tryIt}
       </Button>
       {failure && <p role="alert" className="text-sm text-destructive">{failure}</p>}
-      {out?.error && <p role="alert" className="text-sm text-destructive" dir="ltr">{fmt(t.aiAgent.tryError, { code: out.error })}</p>}
+      {out?.error && <p role="alert" className="text-sm text-destructive" dir="ltr">{fmt(t.aiAgent.tryError, { code: out.error })}{out.detail && <span className="block text-xs text-muted-foreground">{out.detail}</span>}</p>}
       {out && !out.error && (
         <div className="rounded-lg border bg-muted/40 p-3 text-sm" data-testid="ai-try-answer">
-          <p className="mb-1 text-xs font-medium text-muted-foreground">{t.aiAgent.answer}{out.model && <span dir="ltr"> · {out.model}</span>}</p>
+          <p className="mb-1 text-xs font-medium text-muted-foreground">{t.aiAgent.answer}{out.model && <span dir="ltr"> · {out.model} · {(out.ms / 1000).toFixed(1)}s</span>}</p>
           <p className="whitespace-pre-wrap" dir="auto">{out.reply || t.aiAgent.noReply}</p>
           {out.ready.length > 0 && <p className="mt-2 text-muted-foreground">{t.aiAgent.readyNote} {out.ready.map((r) => `«${r.title}»`).join("، ")}</p>}
           {out.handoff && <p className="mt-2 text-amber-800">{t.aiAgent.handoffNote}{out.handoffReason ? `: ${out.handoffReason}` : ""}</p>}

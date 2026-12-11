@@ -10,11 +10,17 @@ export type AgentAnswer = {
   /** the ready messages the model was offered (the decision's ids point into this list) */
   offered: { id: string; title: string; body: string; attachments: Json }[];
   model: string;
+  /** how long the model took, and what every model tried answered (codes only) */
+  ms: number;
+  attempts: string[];
   tokensIn: number | null;
   tokensOut: number | null;
 };
 
 /** The model's own errors carry only a stable code; anything else is reported as a generic failure (never message text). */
+export function errorDetailOf(err: unknown): string {
+  return err instanceof AiProviderError ? err.detail : "";
+}
 export function errorCodeOf(err: unknown): string {
   if (err instanceof AiProviderError) return err.code;
   if (err instanceof Error && /^ai\.[a-z_0-9]+$/.test(err.message)) return err.message;
@@ -51,7 +57,7 @@ async function decide(db: ReturnType<typeof createAdminClient>, src: Source): Pr
     { system, turns },
   );
   const decision = parseDecision(answer.text, new Set(offered.map((o) => o.id)));
-  return { decision, offered, model: answer.model, tokensIn: answer.tokensIn, tokensOut: answer.tokensOut };
+  return { decision, offered, model: answer.model, ms: answer.ms, attempts: answer.attempts, tokensIn: answer.tokensIn, tokensOut: answer.tokensOut };
 }
 
 /**
