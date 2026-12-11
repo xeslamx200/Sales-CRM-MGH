@@ -10,7 +10,7 @@ export type KnowledgeEntry = { title: string; content: string; kind: "info" | "r
 export type ReadyMessageOption = { id: string; title: string; body: string; files: number };
 
 export const REPLY_MAX = 1200;
-const KNOWLEDGE_TOTAL_MAX = 60_000;
+const KNOWLEDGE_TOTAL_MAX = 100_000;
 const ENTRY_MAX = 6000;
 
 export type PromptInput = {
