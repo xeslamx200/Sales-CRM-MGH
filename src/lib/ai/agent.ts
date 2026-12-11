@@ -18,8 +18,50 @@ export type PromptInput = {
   customerFirstName: string;
   knowledge: readonly KnowledgeEntry[];
   readyMessages: readonly ReadyMessageOption[];
+  /** titles of information items that are NOT shown in full below (see selectKnowledge) */
+  otherTopics?: readonly string[];
   now: Date;
 };
+
+const normalize = (s: string) => s.toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/انست[جغق]را?م/g, "instagram");
+function tokens(text: string): string[] {
+  const out = new Set<string>();
+  for (const raw of normalize(text).match(/[\p{L}\p{N}]+/gu) ?? []) {
+    let w = raw;
+    if (w.length > 4) w = w.replace(/^(وال|بال|لل|ال)/, "");
+    if (w.length >= 3) out.add(w);
+  }
+  return [...out];
+}
+
+/**
+ * A long knowledge base is not sent whole (slow and costly): every rule goes, short facts go (contact details and the like), and of the rest only the
+ * items that best match what the customer is asking, found by words in common weighted by how rare the word is. The titles of the others are listed
+ * so the agent knows they exist. `query` is the customer's recent messages.
+ */
+export function selectKnowledge(all: readonly KnowledgeEntry[], query: string, opts: { top?: number; shortMax?: number } = {}): { shown: KnowledgeEntry[]; others: string[] } {
+  const top = opts.top ?? 8, shortMax = opts.shortMax ?? 500;
+  const shown: KnowledgeEntry[] = [], pool: KnowledgeEntry[] = [];
+  for (const k of all) (k.kind === "rule" || k.content.length <= shortMax ? shown : pool).push(k);
+  const q = tokens(query);
+  // whole words (a long query word also matches the start of a longer word); never inside a word, so a short word cannot hit by accident
+  const has = (set: string[], w: string) => set.some((t) => t === w || (w.length >= 5 && t.startsWith(w)));
+  const hay = pool.map((k) => ({ k, title: tokens(k.title), body: tokens(k.content) }));
+  const df = new Map(q.map((w) => [w, hay.reduce((n, h) => n + (has(h.title, w) || has(h.body, w) ? 1 : 0), 0)]));
+  const scored = hay.map((h) => {
+    let score = 0;
+    for (const w of q) {
+      const d = df.get(w) ?? 0;
+      if (d === 0) continue;
+      const idf = Math.log(1 + pool.length / d);
+      score += (has(h.title, w) ? 3 : 0) * idf + (has(h.body, w) ? 1 : 0) * idf;
+    }
+    return { k: h.k, score };
+  });
+  const best = scored.filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, top).map((x) => x.k);
+  const chosen = new Set(best);
+  return { shown: [...shown, ...best], others: pool.filter((k) => !chosen.has(k)).map((k) => k.title.trim()) };
+}
 
 export function buildSystemPrompt(i: PromptInput): string {
   const rules = i.knowledge.filter((k) => k.kind === "rule");
@@ -56,7 +98,7 @@ ${infoText}
 الرسائل الجاهزة المتاحة (الرقم | الاسم | بداية النص):
 ${readyText}
 
-اسم العميل الأول: ${i.customerFirstName || "(غير معروف)"}
+${i.otherTopics && i.otherTopics.length ? `مواضيع أخرى عندنا (تفاصيلها غير معروضة هنا؛ لو العميل سأل بتفصيل عن واحد منها ومش مكتوب فوق، سلّم للموظف):\n${i.otherTopics.slice(0, 150).map((t) => "- " + t).join("\n")}\n\n` : ""}اسم العميل الأول: ${i.customerFirstName || "(غير معروف)"}
 الوقت الآن (UTC): ${i.now.toISOString()}
 
 أجب بـ JSON فقط، بدون أي نص خارجه، بهذا الشكل بالضبط:

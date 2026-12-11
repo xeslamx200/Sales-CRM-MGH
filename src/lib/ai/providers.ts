@@ -51,11 +51,21 @@ export async function askGemini(opts: { apiKey: string; model: string; request: 
   if (!/^[A-Za-z0-9._-]{1,100}$/.test(model)) throw new AiProviderError("ai.bad_model");
   const turns = normalizeTurns(request.turns);
   if (turns.length === 0) throw new AiProviderError("ai.no_input");
-  const json = await post(fetchImpl, `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { "x-goog-api-key": apiKey }, {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const payload = (thinking: boolean) => ({
     systemInstruction: { parts: [{ text: request.system }] },
     contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] })),
-    generationConfig: { temperature: 0.3, maxOutputTokens: request.maxTokens ?? 4096, responseMimeType: "application/json" },
-  }, timeoutMs) as { candidates?: { content?: { parts?: { text?: unknown; thought?: unknown }[] } }[]; promptFeedback?: { blockReason?: unknown }; usageMetadata?: Record<string, unknown> };
+    generationConfig: { temperature: 0.3, maxOutputTokens: request.maxTokens ?? 4096, responseMimeType: "application/json", ...(thinking ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
+  });
+  // A short answer from a knowledge base does not need the model to think first (it makes the reply many seconds slower). Models that cannot
+  // switch thinking off refuse the setting with a 400: the same question is then asked once more without it.
+  let raw: unknown;
+  try { raw = await post(fetchImpl, url, { "x-goog-api-key": apiKey }, payload(false), timeoutMs); }
+  catch (err) {
+    if (!(err instanceof AiProviderError && err.code === "ai.http_400")) throw err;
+    raw = await post(fetchImpl, url, { "x-goog-api-key": apiKey }, payload(true), timeoutMs);
+  }
+  const json = raw as { candidates?: { content?: { parts?: { text?: unknown; thought?: unknown }[] } }[]; promptFeedback?: { blockReason?: unknown }; usageMetadata?: Record<string, unknown> };
   if (json.promptFeedback?.blockReason) throw new AiProviderError("ai.blocked");
   const parts = json.candidates?.[0]?.content?.parts ?? [];
   const text = parts.filter((p) => p.thought !== true && typeof p.text === "string").map((p) => p.text as string).join("").trim();

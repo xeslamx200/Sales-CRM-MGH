@@ -130,3 +130,35 @@ test("ask: no key means a clear 'not configured', picked by provider", async () 
   await assert.rejects(ask({ provider: "gemini" }, { system: "s", turns: [{ role: "customer", text: "x" }] }), (e: AiProviderError) => e.code === "ai.not_configured");
   await assert.rejects(ask({ provider: "anthropic", geminiKey: "k".repeat(30) }, { system: "s", turns: [{ role: "customer", text: "x" }] }), (e: AiProviderError) => e.code === "ai.not_configured");
 });
+
+import { selectKnowledge } from "../../src/lib/ai/agent.ts";
+
+const big = (t: string, c: string) => ({ title: t, content: c.padEnd(700, " ."), kind: "info" as const });
+test("selectKnowledge: rules and short facts always go, long items only when they match, the rest are listed by title", () => {
+  const all = [
+    { title: "قاعدة", content: "لا تذكر أسعارًا", kind: "rule" as const },
+    { title: "عن نهج", content: "هاتف وعنوان", kind: "info" as const },
+    big("دورة إعلانات إنستغرام", "إعلانات إنستقرام ميتا"),
+    big("دورة التسويق العصبي", "سلوك المستهلك"),
+    big("المواعيد في الدوحة", "الدوحة ديسمبر"),
+  ];
+  const r = selectKnowledge(all, "عايز مواعيد الدوحة", { top: 1 });
+  assert.deepEqual(r.shown.map((k) => k.title), ["قاعدة", "عن نهج", "المواعيد في الدوحة"]);
+  assert.deepEqual(r.others, ["دورة إعلانات إنستغرام", "دورة التسويق العصبي"]);
+  const none = selectKnowledge(all, "مساء الخير");
+  assert.deepEqual(none.shown.map((k) => k.title), ["قاعدة", "عن نهج"]);
+  assert.equal(none.others.length, 3);
+});
+
+test("askGemini turns thinking off, and asks again without that setting when the model refuses it", async () => {
+  const bodies: { generationConfig: { thinkingConfig?: unknown } }[] = [];
+  const fake: typeof fetch = async (_url, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    if (bodies.length === 1) return new Response("{}", { status: 400 });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "{\"reply\":\"x\"}" }] } }] }), { status: 200 });
+  };
+  const r = await askGemini({ apiKey: "k".repeat(30), model: "gemini-x", request: { system: "s", turns: [{ role: "customer", text: "hi" }] }, fetchImpl: fake });
+  assert.equal(r.text, "{\"reply\":\"x\"}");
+  assert.deepEqual(bodies[0]!.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+  assert.equal(bodies[1]!.generationConfig.thinkingConfig, undefined);
+});

@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/server/supabase/admin";
 import { serverEnv } from "@/server/env";
 import { AiProviderError, ask, normalizeTurns } from "@/lib/ai/providers.ts";
-import { buildSystemPrompt, buildTurns, parseDecision, HISTORY_MAX, type Decision, type HistoryMessage, type ReadyMessageOption } from "@/lib/ai/agent.ts";
+import { buildSystemPrompt, buildTurns, parseDecision, selectKnowledge, HISTORY_MAX, type Decision, type HistoryMessage, type ReadyMessageOption } from "@/lib/ai/agent.ts";
 import type { Json } from "@/types/database";
 
 export type AgentAnswer = {
@@ -32,10 +32,13 @@ async function decide(db: ReturnType<typeof createAdminClient>, src: Source): Pr
   ]);
   const offered = (ready.data ?? []).map((r) => ({ id: r.id, title: r.title, body: r.body, attachments: r.attachments }));
   const options: ReadyMessageOption[] = offered.map((r) => ({ id: r.id, title: r.title, body: r.body, files: Array.isArray(r.attachments) ? r.attachments.length : 0 }));
+  const customerText = src.messages.filter((m) => m.direction === "inbound").slice(-3).map((m) => `${m.body ?? ""} ${m.transcript ?? ""}`).join(" ");
+  const picked = selectKnowledge((knowledge.data ?? []).map((k) => ({ title: k.title, content: k.content, kind: k.kind === "rule" ? "rule" as const : "info" as const })), customerText);
   const system = buildSystemPrompt({
     companyName: company.data?.name ?? "",
     customerFirstName: (src.customerName ?? "").trim().split(/\s+/)[0] ?? "",
-    knowledge: (knowledge.data ?? []).map((k) => ({ title: k.title, content: k.content, kind: k.kind === "rule" ? "rule" : "info" })),
+    knowledge: picked.shown,
+    otherTopics: picked.others,
     readyMessages: options,
     now: new Date(),
   });
