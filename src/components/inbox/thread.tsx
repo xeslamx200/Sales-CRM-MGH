@@ -28,6 +28,7 @@ import { fmt } from "@/i18n";
 import { VoiceRecorder } from "@/components/inbox/voice-recorder";
 import { AttachButton, MessageMedia, TemplateComposer, type MessageMediaInfo, type TemplateOption } from "@/components/inbox/media-and-templates";
 import { LeadPanel, type LeadPanelData } from "@/components/inbox/lead-panel";
+import { QuickReplyPicker, type PickerReply } from "@/components/quick-replies/picker";
 import type { Enums } from "@/types/database";
 
 export type ThreadMessage = {
@@ -65,12 +66,14 @@ function StatusIcon({ status }: { status: Enums<"message_status"> }) {
 
 export function ConversationThread({
   conversation: c, messages, notes, viewerId, canReply, windowOpen, canAssignOthers, assignees, timeZone,
-  lead, moveTargets, templates, credentialError, olderHref = null,
+  lead, moveTargets, templates, credentialError, olderHref = null, quickReplies = [],
 }: {
   conversation: Conversation; messages: ThreadMessage[]; notes: ThreadNote[]; viewerId: string; canReply: boolean;
   windowOpen: boolean; canAssignOthers: boolean; assignees: { value: string; label: string }[]; timeZone: string;
   lead: LeadPanelData | null; moveTargets: { value: string; label: string }[];
   templates: TemplateOption[]; credentialError: boolean; olderHref?: string | null;
+  /** The company's active ready messages (picked next to the attach button). */
+  quickReplies?: PickerReply[];
 }) {
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -347,6 +350,10 @@ export function ConversationThread({
             ) : (
               <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
                 {!recording && <AttachButton conversationId={c.id} caption={body} disabled={pending} onSent={() => setBody("")} recipient={c.contactName} fromNumber={c.number} />}
+                {!recording && quickReplies.length > 0 && (
+                  <QuickReplyPicker conversationId={c.id} replies={quickReplies} customerName={c.contactName} fromNumber={c.number} disabled={pending}
+                    onInsertText={(text) => { setBody(text); requestId.current = null; }} />
+                )}
                 <Textarea
                   value={body}
                   onChange={(e) => { setBody(e.target.value); requestId.current = null; }}

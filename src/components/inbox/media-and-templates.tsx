@@ -21,7 +21,7 @@ export type MessageMediaInfo = {
 export type TemplateOption = { name: string; language: string; body: string; params: number };
 
 // Mirrors OUTBOUND_MEDIA in src/lib/whatsapp/graph.ts (the server re-checks).
-const ACCEPT = [
+export const ACCEPT = [
   "image/*", "video/mp4", "video/3gpp", "application/pdf", "text/plain", "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint",
@@ -31,7 +31,7 @@ const ACCEPT = [
 const IMAGE_LIMIT = 4.5 * 1024 * 1024;   // WhatsApp takes JPEG/PNG up to 5 MB
 
 /** Phone photos are often larger than WhatsApp allows, or WebP/HEIC: re-draw those as a JPEG (longest side 2048 px). Anything else is sent as it is. */
-async function prepareFile(file: File): Promise<File> {
+export async function prepareFile(file: File): Promise<File> {
   if (!file.type.startsWith("image/")) return file;
   if ((file.type === "image/jpeg" || file.type === "image/png") && file.size <= IMAGE_LIMIT) return file;
   try {

@@ -15,6 +15,33 @@ export const MEDIA_BUCKET = "whatsapp-media";
 const SIGNED_URL_SECONDS = 60;
 
 /**
+ * May this person reply in this conversation right now? Their reply grant on the number (a super admin needs none) and the customer's
+ * 24-hour window, both read with the USER's session. The database checks the same rules again when the message is queued.
+ */
+export async function assertMayReplyNow(conversationId: string) {
+  const viewer = await getViewer();
+  const supabase = await createClient();
+  const { data: conv } = await supabase.from("conversations").select("id, company_id, whatsapp_account_id, last_inbound_at").eq("id", conversationId).maybeSingle();
+  if (!conv) throw new AppError("conversation.not_found");
+  if (!viewer.isSuperAdmin) {
+    const { data: grant } = await supabase.from("whatsapp_account_access").select("can_reply")
+      .eq("whatsapp_account_id", conv.whatsapp_account_id).eq("user_id", viewer.id).maybeSingle();
+    if (!grant?.can_reply) throw new AppError("whatsapp.no_reply_permission");
+  }
+  if (!conv.last_inbound_at || Date.parse(conv.last_inbound_at) < Date.now() - 24 * 3_600_000) {
+    throw new AppError("whatsapp.outside_service_window");
+  }
+  return conv;
+}
+
+/** Storage keys must be plain ASCII (an Arabic file name is refused as "Invalid key"); the real name travels in the message, not in the key. */
+export function storageKeyName(filename: string): string {
+  const ext = (/\.([A-Za-z0-9]{1,8})$/.exec(filename)?.[1] ?? "").toLowerCase();
+  const stem = filename.replace(/\.[^.]*$/, "").normalize("NFKD").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "file";
+  return `${stem}${ext ? `.${ext}` : ""}`;
+}
+
+/**
  * Outbound media, step 1: after checking with the USER's session that they
  * may reply in this conversation now, issue a one-time signed upload URL so
  * the browser uploads straight to private Storage (no size limits of the
@@ -26,22 +53,8 @@ export async function prepareOutboundUpload(input: { conversationId: string; fil
   if (!rule) throw new AppError("media.unsupported_type");
   if (input.size <= 0 || input.size > rule.maxBytes) throw new AppError("media.too_large");
 
-  const viewer = await getViewer();
-  const supabase = await createClient();
-  const { data: conv } = await supabase.from("conversations").select("id, whatsapp_account_id, last_inbound_at").eq("id", input.conversationId).maybeSingle();
-  if (!conv) throw new AppError("conversation.not_found");
-  if (!viewer.isSuperAdmin) {
-    const { data: grant } = await supabase.from("whatsapp_account_access").select("can_reply")
-      .eq("whatsapp_account_id", conv.whatsapp_account_id).eq("user_id", viewer.id).maybeSingle();
-    if (!grant?.can_reply) throw new AppError("whatsapp.no_reply_permission");
-  }
-  if (!conv.last_inbound_at || Date.parse(conv.last_inbound_at) < Date.now() - 24 * 3_600_000) {
-    throw new AppError("whatsapp.outside_service_window");
-  }
-  // Storage keys must be plain ASCII (an Arabic file name is refused as "Invalid key"); the real name travels in the message, not in the key
-  const ext = (/\.([A-Za-z0-9]{1,8})$/.exec(input.filename)?.[1] ?? "").toLowerCase();
-  const stem = input.filename.replace(/\.[^.]*$/, "").normalize("NFKD").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "file";
-  const path = `outbound/${conv.id}/${randomBytes(9).toString("hex")}/${stem}${ext ? `.${ext}` : ""}`;
+  const conv = await assertMayReplyNow(input.conversationId);
+  const path = `outbound/${conv.id}/${randomBytes(9).toString("hex")}/${storageKeyName(input.filename)}`;
   const { data, error } = await createAdminClient().storage.from(MEDIA_BUCKET).createSignedUploadUrl(path);
   if (error || !data) throw new AppError("generic");
   return { path: data.path, token: data.token };

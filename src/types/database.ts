@@ -1105,6 +1105,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"quick_replies": {
+                  Row: {
+                    "attachments": Json,"body": string,"company_id": string,"created_at": string,"created_by": string | null,"id": string,"is_active": boolean,"title": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attachments"?: Json,"body"?: string,"company_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "attachments"?: Json,"body"?: string,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "quick_replies_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"profiles": {
                   Row: {
                     "created_at": string,"deactivated_at": string | null,"deactivated_by": string | null,"email": string | null,"full_name": string,"id": string,"is_active": boolean,"is_super_admin": boolean,"locale": string,"phone": string | null,"updated_at": string
@@ -1632,6 +1652,12 @@ isOneToOne: false
                            },
 "save_builtin_role":
 { Args: { "p_company_id": string,"p_hidden_nav": (string)[],"p_permissions": Json,"p_role": Database["public"]['Enums']["app_role"] }; Returns: undefined
+                           },
+"save_quick_reply":
+{ Args: { "p_attachments": Json,"p_body": string,"p_company_id": string,"p_id": string,"p_is_active": boolean,"p_title": string }; Returns: string
+                           },
+"delete_quick_reply":
+{ Args: { "p_id": string }; Returns: Json
                            },
 "save_company_role":
 { Args: { "p_base_role": Database["public"]['Enums']["app_role"],"p_company_id": string,"p_hidden_nav": (string)[],"p_id": string,"p_name": string,"p_permissions": Json }; Returns: string

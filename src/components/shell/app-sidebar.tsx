@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { Activity, BarChart3, Building2, CheckSquare, Contact, Copy, LayoutDashboard, MessageCircle, BookOpen, Phone, ScrollText, Target, Users, UsersRound, Trophy, Workflow, CalendarCheck, GraduationCap, SlidersHorizontal } from "lucide-react";
+import { Activity, BarChart3, Building2, CheckSquare, Contact, Copy, LayoutDashboard, MessageCircle, MessageSquareText, BookOpen, Phone, ScrollText, Target, Users, UsersRound, Trophy, Workflow, CalendarCheck, GraduationCap, SlidersHorizontal } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail, useSidebar,
@@ -66,6 +66,7 @@ export function AppSidebar({ access, unreadInbox, inboxNumbers = [], hiddenHrefs
     ...(access.anyAdmin ? [{ href: "/admin/companies", label: t.nav.companies, icon: Building2 }] : []),
     ...(access.anyAdmin ? [{ href: "/admin/users", label: t.nav.users, icon: Users }] : []),
     ...(access.anyManager ? [{ href: "/admin/teams", label: t.nav.teams, icon: UsersRound }] : []),
+    ...(access.anyManager ? [{ href: "/admin/quick-replies", label: t.nav.quickReplies, icon: MessageSquareText }] : []),
     ...(access.anyAdmin ? [{ href: "/admin/whatsapp", label: t.nav.whatsappNumbers, icon: Phone }] : []),
     ...(access.adminAreas.includes("pipelines") ? [{ href: "/admin/pipelines", label: t.nav.pipelines, icon: Workflow }] : []),
     ...(access.adminAreas.includes("offerings") ? [{ href: "/admin/offerings", label: t.nav.offerings, icon: BookOpen }] : []),

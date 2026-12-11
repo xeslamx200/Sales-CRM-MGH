@@ -15,6 +15,7 @@ import { can, getViewer, isManagerOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { matchingContactIds } from "@/server/data/leads";
 import { isWithinHours } from "@/server/crm";
+import { parseFiles } from "@/server/whatsapp/quick-replies";
 import { listMembers, peopleOptions } from "@/server/data/members";
 import { oneOf, page as pageParam, str, uuid } from "@/lib/search-params";
 import { whatsappChatLink } from "@/lib/phone-search.ts";
@@ -100,7 +101,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
     } else {
       // the latest 200 messages; a long history (imported chats) can be opened 400 more at a time, up to 3,000
       const msgLimit = Math.min(Math.max(Number(str(sp, "msgs")) || 200, 200), 3000);
-      const [msgs, notes, grant, members, leadRow, templates, health, convOfferings] = await Promise.all([
+      const [msgs, notes, grant, members, leadRow, templates, health, convOfferings, quickReplies] = await Promise.all([
         supabase.from("messages").select("id, direction, body, message_type, media, status, error_code, error_message, sent_by, sent_at, sender:profiles!messages_sent_by_fkey(full_name), cache:message_media_cache(mime_type), ad:message_referrals(source_type, source_url, headline, body, media_type)")
           .eq("conversation_id", conv.id).order("sent_at", { ascending: false }).limit(msgLimit),
         supabase.from("conversation_notes").select("id, body, created_at, author:profiles!conversation_notes_author_id_fkey(full_name)")
@@ -121,6 +122,8 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           .eq("whatsapp_account_id", conv.whatsapp_account_id).eq("status", "APPROVED").eq("supported", true).order("name"),
         supabase.from("whatsapp_account_health").select("status").eq("whatsapp_account_id", conv.whatsapp_account_id).maybeSingle(),
         supabase.from("company_offerings").select("id, name, is_active").eq("company_id", conv.company_id).order("name"),
+        // the company's switched-on ready messages (the list a salesperson picks from next to the attach button)
+        supabase.from("quick_replies").select("id, title, body, attachments").eq("company_id", conv.company_id).eq("is_active", true).order("title"),
       ]);
       const lead: LeadPanelData | null = leadRow ? {
         id: leadRow.id, companyId: conv.company_id, title: leadRow.title, status: leadRow.status, interest: leadRow.interest,
@@ -169,6 +172,10 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           timeZone={companyTz}
           lead={lead}
           templates={(templates.data ?? []).map((x) => ({ name: x.name, language: x.language, body: x.body_text, params: x.param_count }))}
+          quickReplies={(quickReplies.data ?? []).map((q) => ({
+            id: q.id, title: q.title, body: q.body,
+            files: parseFiles(q.attachments).map((f) => ({ mimeType: f.mimeType, filename: f.filename, size: f.size })),
+          }))}
           credentialError={health.data?.status === "error"}
           olderHref={(msgs.data ?? []).length >= msgLimit && msgLimit < 3000 ? olderLink(msgLimit + 400) : null}
           moveTargets={moveTargets}
