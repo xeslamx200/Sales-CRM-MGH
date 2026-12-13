@@ -36,7 +36,7 @@ async function decide(db: ReturnType<typeof createAdminClient>, src: Source): Pr
   const [company, knowledge, ready] = await Promise.all([
     db.from("companies").select("name").eq("id", src.companyId).maybeSingle(),
     db.from("ai_agent_knowledge").select("title, content, kind").eq("company_id", src.companyId).eq("is_active", true).order("created_at"),
-    db.from("quick_replies").select("id, title, body, attachments").eq("company_id", src.companyId).eq("is_active", true).order("title"),
+    db.from("quick_replies").select("id, title, body, attachments, text_position").eq("company_id", src.companyId).eq("is_active", true).order("title"),
   ]);
   const offered = (ready.data ?? []).map((r) => ({ id: r.id, title: r.title, body: r.body, attachments: r.attachments }));
   const options: ReadyMessageOption[] = offered.map((r) => ({ id: r.id, title: r.title, body: r.body, files: Array.isArray(r.attachments) ? r.attachments.length : 0 }));

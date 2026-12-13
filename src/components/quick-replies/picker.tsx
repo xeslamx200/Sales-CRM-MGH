@@ -8,10 +8,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useI18n } from "@/components/i18n-provider";
 import { fmt } from "@/i18n";
 import { sendQuickReply } from "@/actions/quick-replies";
-import { renderQuickReplyText } from "@/lib/quick-replies.ts";
+import { renderQuickReplyText, type TextPosition } from "@/lib/quick-replies.ts";
 import { QuickReplyPreview } from "@/components/quick-replies/preview";
 
-export type PickerReply = { id: string; title: string; body: string; files: { mimeType: string; filename: string; size: number }[] };
+export type PickerReply = { id: string; title: string; body: string; files: { mimeType: string; filename: string; size: number }[]; textPosition: TextPosition };
 
 /**
  * The salesperson's way to use a ready message: pick it from the list, see exactly how it will look to the customer, and send it.
@@ -91,6 +91,7 @@ export function QuickReplyPicker({
                 <>
                   <QuickReplyPreview
                     text={selected.body}
+                    textPosition={selected.textPosition}
                     customerName={customerName}
                     contactLabel={customerName}
                     files={selected.files.map((f, i) => ({ url: `/api/quick-replies/${selected.id}/${i}`, mimeType: f.mimeType, filename: f.filename, size: f.size }))}

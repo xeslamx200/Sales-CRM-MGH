@@ -7,7 +7,7 @@ import { getViewer, isManagerOf } from "@/server/auth/viewer";
 import { OUTBOUND_MEDIA } from "@/lib/whatsapp/graph.ts";
 import { MEDIA_BUCKET, assertMayReplyNow, storageKeyName } from "@/server/whatsapp/media";
 import { sendOutbound } from "@/server/whatsapp/send";
-import { QUICK_REPLY_MAX_FILES, parseFiles, planQuickReply, renderQuickReplyText, subRequestId, type QuickReplyFile } from "@/lib/quick-replies.ts";
+import { QUICK_REPLY_MAX_FILES, asTextPosition, parseFiles, planQuickReply, renderQuickReplyText, subRequestId, type QuickReplyFile, type TextPosition } from "@/lib/quick-replies.ts";
 import type { Json } from "@/types/database";
 
 const prefixOf = (companyId: string) => `quick-replies/${companyId}/`;
@@ -53,7 +53,7 @@ async function verifyFiles(companyId: string, files: QuickReplyFile[]): Promise<
   return out;
 }
 
-export type QuickReplyInput = { id: string | null; companyId: string; title: string; body: string; files: QuickReplyFile[]; isActive: boolean };
+export type QuickReplyInput = { id: string | null; companyId: string; title: string; body: string; files: QuickReplyFile[]; textPosition: TextPosition; isActive: boolean };
 
 /** Create or update (managers only; the database checks the same right). Files dropped by an edit, or left behind by a failed save, are removed. */
 export async function saveQuickReplyServer(d: QuickReplyInput): Promise<string> {
@@ -64,7 +64,7 @@ export async function saveQuickReplyServer(d: QuickReplyInput): Promise<string> 
   const kept = new Set(previous.map((f) => f.path));
   const files = await verifyFiles(d.companyId, d.files);
   const { data, error } = await supabase.rpc("save_quick_reply", {
-    p_id: d.id as string, p_company_id: d.companyId, p_title: d.title, p_body: d.body, p_attachments: toJson(files), p_is_active: d.isActive,
+    p_id: d.id as string, p_company_id: d.companyId, p_title: d.title, p_body: d.body, p_attachments: toJson(files), p_is_active: d.isActive, p_text_position: d.textPosition,
   });
   if (error) {
     await removeFiles(files.map((f) => f.path).filter((p) => !kept.has(p)));   // uploaded for this attempt only
@@ -104,12 +104,12 @@ export async function sendQuickReplyServer(input: { conversationId: string; quic
   const supabase = await createClient();
   const conv = await assertMayReplyNow(input.conversationId);
   const [{ data: qr }, { data: full }] = await Promise.all([
-    supabase.from("quick_replies").select("id, company_id, body, attachments, is_active").eq("id", input.quickReplyId).maybeSingle(),
+    supabase.from("quick_replies").select("id, company_id, body, attachments, text_position, is_active").eq("id", input.quickReplyId).maybeSingle(),
     supabase.from("conversations").select("contact:contacts!conversations_contact_id_fkey(full_name)").eq("id", input.conversationId).maybeSingle(),
   ]);
   if (!qr || !qr.is_active || qr.company_id !== conv.company_id) throw new AppError("quick_reply.not_found");
   const files = parseFiles(qr.attachments);
-  const plan = planQuickReply(renderQuickReplyText(qr.body, full?.contact?.full_name), files);
+  const plan = planQuickReply(renderQuickReplyText(qr.body, full?.contact?.full_name), files, asTextPosition(qr.text_position));
   if (plan.length === 0) throw new AppError("quick_reply.empty");
 
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");

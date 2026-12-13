@@ -16,6 +16,7 @@ import { createClient } from "@/server/supabase/server";
 import { matchingContactIds } from "@/server/data/leads";
 import { isWithinHours } from "@/server/crm";
 import { parseFiles } from "@/server/whatsapp/quick-replies";
+import { asTextPosition } from "@/lib/quick-replies.ts";
 import { listMembers, peopleOptions } from "@/server/data/members";
 import { oneOf, page as pageParam, str, uuid } from "@/lib/search-params";
 import { whatsappChatLink } from "@/lib/phone-search.ts";
@@ -123,7 +124,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
         supabase.from("whatsapp_account_health").select("status").eq("whatsapp_account_id", conv.whatsapp_account_id).maybeSingle(),
         supabase.from("company_offerings").select("id, name, is_active").eq("company_id", conv.company_id).order("name"),
         // the company's switched-on ready messages (the list a salesperson picks from next to the attach button)
-        supabase.from("quick_replies").select("id, title, body, attachments").eq("company_id", conv.company_id).eq("is_active", true).order("title"),
+        supabase.from("quick_replies").select("id, title, body, attachments, text_position").eq("company_id", conv.company_id).eq("is_active", true).order("title"),
         // set when the AI agent handed this conversation to a person (before migration 1038 the table is missing: the banner simply never shows)
         supabase.from("ai_agent_state").select("paused, reason").eq("conversation_id", conv.id).eq("paused", true).maybeSingle(),
       ]);
@@ -176,6 +177,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           templates={(templates.data ?? []).map((x) => ({ name: x.name, language: x.language, body: x.body_text, params: x.param_count }))}
           quickReplies={(quickReplies.data ?? []).map((q) => ({
             id: q.id, title: q.title, body: q.body,
+            textPosition: asTextPosition(q.text_position),
             files: parseFiles(q.attachments).map((f) => ({ mimeType: f.mimeType, filename: f.filename, size: f.size })),
           }))}
           aiPaused={aiState.data ? { reason: aiState.data.reason } : null}

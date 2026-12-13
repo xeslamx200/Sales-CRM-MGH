@@ -50,4 +50,13 @@ select tests.eq((select jsonb_array_length(public.delete_quick_reply((select q2 
 select tests.eq((select count(*) from public.quick_replies), 1::bigint, 'and removes the row');
 select tests.logout();
 select tests.eq((select count(*) from public.audit_logs where action like 'quick_reply.%'), 5::bigint, 'every change is audited (2 created, 1 deactivated, 1 updated, 1 deleted)');
+
+-- where the text goes (1039)
+select tests.eq((select text_position from public.quick_replies where id = (select q from r)), 'caption', 'the text rides under the first file unless told otherwise');
+select tests.login('mgr_a');
+select public.save_quick_reply((select q from r), null, 'Course info', 'Updated text', '[]'::jsonb, true, 'after');
+select public.save_quick_reply((select q from r), null, 'Course info', 'Updated text', '[]'::jsonb, true);
+select tests.eq((select text_position from public.quick_replies where id = (select q from r)), 'after', 'the position is saved, and kept when not given');
+select tests.throws($q$select public.save_quick_reply((select q from r), null, 'Course info', 'x', '[]'::jsonb, true, 'middle')$q$, 'quick_reply.invalid', 'only the three positions');
+select tests.logout();
 rollback;

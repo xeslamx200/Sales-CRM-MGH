@@ -8,6 +8,7 @@ import { getViewer, isAnyManager, isManagerOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { parseFiles } from "@/server/whatsapp/quick-replies";
 import { fmt } from "@/i18n";
+import { asTextPosition } from "@/lib/quick-replies.ts";
 import { QuickReplyDialog } from "./quick-reply-editor";
 import { DeleteQuickReply } from "./delete-button";
 
@@ -19,7 +20,7 @@ export default async function QuickRepliesPage() {
   const companies = viewer.companies.filter((c) => viewer.scopeCompanyIds.includes(c.id) && isManagerOf(viewer, c.id));
   const supabase = await createClient();
   const { data, error } = await supabase.from("quick_replies")
-    .select("id, company_id, title, body, attachments, is_active")
+    .select("id, company_id, title, body, attachments, text_position, is_active")
     .in("company_id", companies.map((c) => c.id)).order("is_active", { ascending: false }).order("title");
   if (error) throw error;
   const companyName = new Map(companies.map((c) => [c.id, c.name]));
@@ -63,7 +64,7 @@ export default async function QuickRepliesPage() {
                       <div className="flex items-center gap-1">
                         <QuickReplyDialog
                           companies={options}
-                          reply={{ id: q.id, companyId: q.company_id, title: q.title, body: q.body, isActive: q.is_active, files }}
+                          reply={{ id: q.id, companyId: q.company_id, title: q.title, body: q.body, isActive: q.is_active, files, textPosition: asTextPosition(q.text_position) }}
                           trigger={<Button variant="ghost" size="icon-sm" aria-label={`${t.quickReplies.editReply}: ${q.title}`}><Pencil /></Button>}
                         />
                         <DeleteQuickReply id={q.id} title={q.title} />

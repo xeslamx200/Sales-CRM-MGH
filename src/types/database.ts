@@ -1207,14 +1207,14 @@ isOneToOne: false
                   ]
                 },"quick_replies": {
                   Row: {
-                    "attachments": Json,"body": string,"company_id": string,"created_at": string,"created_by": string | null,"id": string,"is_active": boolean,"title": string,"updated_at": string,"updated_by": string | null
+                    "attachments": Json,"body": string,"company_id": string,"created_at": string,"created_by": string | null,"id": string,"is_active": boolean,"text_position": string,"title": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "attachments"?: Json,"body"?: string,"company_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                    "attachments"?: Json,"body"?: string,"company_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean,"text_position": string,"title": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "attachments"?: Json,"body"?: string,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "attachments"?: Json,"body"?: string,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean,"text_position"?: string,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -1793,7 +1793,7 @@ isOneToOne: false
 { Args: { "p_conversation_id": string,"p_reason": string }; Returns: undefined
                            },
 "save_quick_reply":
-{ Args: { "p_attachments": Json,"p_body": string,"p_company_id": string,"p_id": string,"p_is_active": boolean,"p_title": string }; Returns: string
+{ Args: { "p_attachments": Json,"p_body": string,"p_company_id": string,"p_id": string,"p_is_active": boolean,"p_text_position"?: string,"p_title": string }; Returns: string
                            },
 "delete_quick_reply":
 { Args: { "p_id": string }; Returns: Json

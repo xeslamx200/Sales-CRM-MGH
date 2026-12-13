@@ -3,6 +3,15 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { CAPTION_MAX, fileKind, firstName, planQuickReply, renderQuickReplyText, subRequestId } from "../../src/lib/quick-replies.ts";
 
+test("the text can be its own message before or after the files", () => {
+  const files = [{ mimeType: "image/jpeg" }, { mimeType: "image/png" }];
+  const bare = [{ kind: "file", index: 0, caption: null }, { kind: "file", index: 1, caption: null }];
+  assert.deepEqual(planQuickReply("Hi", files, "before"), [{ kind: "text", body: "Hi" }, ...bare]);
+  assert.deepEqual(planQuickReply("Hi", files, "after"), [...bare, { kind: "text", body: "Hi" }]);
+  assert.deepEqual(planQuickReply("", files, "after"), bare);
+  assert.deepEqual(planQuickReply("Hi", [], "after"), [{ kind: "text", body: "Hi" }]);
+});
+
 test("firstName takes the first word and ignores placeholders and numbers", () => {
   assert.equal(firstName("Eslam Hany"), "Eslam");
   assert.equal(firstName("  أحمد  علي "), "أحمد");

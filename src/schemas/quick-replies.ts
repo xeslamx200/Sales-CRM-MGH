@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TEXT_POSITIONS } from "../lib/quick-replies.ts";
 
 export const quickReplyFileSchema = z.object({
   path: z.string().max(400),
@@ -13,6 +14,7 @@ export const quickReplySaveSchema = z.object({
   title: z.string().trim().min(1).max(80),
   body: z.string().max(4096),
   files: z.array(quickReplyFileSchema).max(10),
+  textPosition: z.enum(TEXT_POSITIONS),
   isActive: z.boolean(),
 });
 export type QuickReplySaveInput = z.input<typeof quickReplySaveSchema>;

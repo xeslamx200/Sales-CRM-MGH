@@ -20,6 +20,11 @@ export function parseFiles(json: unknown): QuickReplyFile[] {
 /** What goes out, in order: a text message, or the file at `index` with an optional caption. */
 export type PlannedMessage = { kind: "text"; body: string } | { kind: "file"; index: number; caption: string | null };
 
+/** Where a ready message's text goes: under the first file, as its own message before the files, or after them. */
+export const TEXT_POSITIONS = ["caption", "before", "after"] as const;
+export type TextPosition = (typeof TEXT_POSITIONS)[number];
+export const asTextPosition = (value: unknown): TextPosition => (value === "before" || value === "after" ? value : "caption");
+
 /** WhatsApp caps a caption at 1024 characters and gives voice / audio files none. */
 export const CAPTION_MAX = 1024;
 export const QUICK_REPLY_MAX_FILES = 10;
@@ -51,17 +56,16 @@ export function renderQuickReplyText(body: string, customerName: string | null |
 }
 
 /**
- * The messages a ready message becomes. The text rides as the caption of the first file when that file can carry one (picture, video,
- * document) and the text fits; otherwise it goes first as its own message. The remaining files follow one by one.
+ * The messages a ready message becomes. With position "caption" the text rides under the first file when that file can carry one (picture,
+ * video, document) and the text fits, otherwise it goes first as its own message. With "before" / "after" it is always its own message.
  */
-export function planQuickReply(text: string, files: readonly { mimeType: string }[]): PlannedMessage[] {
+export function planQuickReply(text: string, files: readonly { mimeType: string }[], position: TextPosition = "caption"): PlannedMessage[] {
   const body = text.trim();
   if (files.length === 0) return body ? [{ kind: "text", body }] : [];
-  const plan: PlannedMessage[] = [];
-  const captioned = body !== "" && fileKind(files[0]!.mimeType) !== "audio" && body.length <= CAPTION_MAX;
-  if (body && !captioned) plan.push({ kind: "text", body });
-  files.forEach((_, index) => plan.push({ kind: "file", index, caption: index === 0 && captioned ? body : null }));
-  return plan;
+  const captioned = position === "caption" && body !== "" && fileKind(files[0]!.mimeType) !== "audio" && body.length <= CAPTION_MAX;
+  const own: PlannedMessage[] = body && !captioned ? [{ kind: "text", body }] : [];
+  const sent: PlannedMessage[] = files.map((_, index) => ({ kind: "file", index, caption: index === 0 && captioned ? body : null }));
+  return position === "after" ? [...sent, ...own] : [...own, ...sent];
 }
 
 /**

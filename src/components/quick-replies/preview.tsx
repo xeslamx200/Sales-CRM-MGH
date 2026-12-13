@@ -1,17 +1,19 @@
 "use client";
 import { CheckCheck, FileText, Play } from "lucide-react";
-import { fileKind, planQuickReply, renderQuickReplyText } from "@/lib/quick-replies.ts";
+import { fileKind, planQuickReply, renderQuickReplyText, type TextPosition } from "@/lib/quick-replies.ts";
 
 export type PreviewFile = { url: string | null; mimeType: string; filename: string; size: number };
 
 const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 /**
- * What the customer will see on WhatsApp: the same plan the server follows when it sends (text as the caption of the first file when it fits,
- * otherwise a message of its own), drawn as a phone chat. Used by the editor and by the picker, so what is previewed is what is sent.
+ * What the customer will see on WhatsApp: the same plan the server follows when it sends (the text where the message says:
+ * under the first file, before the files or after them), drawn as a phone chat. Used by the editor and by the picker, so what is previewed is what is sent.
  */
-export function QuickReplyPreview({ text, files, customerName, contactLabel }: { text: string; files: readonly PreviewFile[]; customerName: string | null; contactLabel: string }) {
-  const plan = planQuickReply(renderQuickReplyText(text, customerName), files);
+export function QuickReplyPreview({ text, files, textPosition, customerName, contactLabel }: {
+  text: string; files: readonly PreviewFile[]; textPosition: TextPosition; customerName: string | null; contactLabel: string;
+}) {
+  const plan = planQuickReply(renderQuickReplyText(text, customerName), files, textPosition);
   return (
     <div className="mx-auto w-full max-w-[300px] overflow-hidden rounded-[1.75rem] border-4 border-foreground/80 bg-[#efeae2] shadow-md" dir="ltr" data-testid="quick-reply-preview">
       <div className="flex items-center gap-2 bg-[#075e54] px-3 py-2 text-white">

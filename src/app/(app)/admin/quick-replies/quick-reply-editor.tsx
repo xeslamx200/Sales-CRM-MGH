@@ -15,9 +15,9 @@ import { ACCEPT, prepareFile } from "@/components/inbox/media-and-templates";
 import { QuickReplyPreview } from "@/components/quick-replies/preview";
 import { prepareQuickReplyUpload, saveQuickReply } from "@/actions/quick-replies";
 import { fmt } from "@/i18n";
-import { QUICK_REPLY_MAX_FILES, type QuickReplyFile } from "@/lib/quick-replies.ts";
+import { QUICK_REPLY_MAX_FILES, TEXT_POSITIONS, asTextPosition, type QuickReplyFile, type TextPosition } from "@/lib/quick-replies.ts";
 
-export type EditableReply = { id: string; companyId: string; title: string; body: string; isActive: boolean; files: QuickReplyFile[] };
+export type EditableReply = { id: string; companyId: string; title: string; body: string; isActive: boolean; files: QuickReplyFile[]; textPosition: TextPosition };
 type Item =
   | { key: string; kind: "stored"; file: QuickReplyFile; url: string }
   | { key: string; kind: "new"; file: File; url: string };
@@ -46,6 +46,7 @@ function Editor({ companies, reply, onDone }: { companies: { value: string; labe
   const [companyId, setCompanyId] = useState(reply?.companyId ?? companies[0]?.value ?? "");
   const [title, setTitle] = useState(reply?.title ?? "");
   const [body, setBody] = useState(reply?.body ?? "");
+  const [textPosition, setTextPosition] = useState<TextPosition>(reply?.textPosition ?? "caption");
   const [isActive, setIsActive] = useState(reply?.isActive ?? true);
   const [items, setItems] = useState<Item[]>(() => (reply?.files ?? []).map((file, i) => ({ key: `s${i}`, kind: "stored", file, url: `/api/quick-replies/${reply!.id}/${i}` })));
   const [preparing, setPreparing] = useState(false);
@@ -86,7 +87,7 @@ function Editor({ companies, reply, onDone }: { companies: { value: string; labe
       if (error) { console.error("[upload]", error); toast.error(`${t.inbox.uploadFailed} (${error.message})`); return; }
       files.push({ path: prep.data.path, mimeType: item.file.type, filename: item.file.name, size: item.file.size });
     }
-    const res = await saveQuickReply({ id: reply?.id ?? null, companyId, title, body, files, isActive });
+    const res = await saveQuickReply({ id: reply?.id ?? null, companyId, title, body, files, textPosition, isActive });
     if (!res.ok) { toast.error(res.error); return; }
     toast.success(t.common.saved);
     onDone();
@@ -153,6 +154,15 @@ function Editor({ companies, reply, onDone }: { companies: { value: string; labe
           )}
           <p className="text-xs text-muted-foreground">{fmt(t.quickReplies.filesHint, { max: QUICK_REPLY_MAX_FILES })}</p>
         </div>
+        {items.length > 0 && body.trim() !== "" && (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="qr-position">{t.quickReplies.textPosition}</Label>
+            <Select value={textPosition} onValueChange={(v) => setTextPosition(asTextPosition(v))} disabled={saving}>
+              <SelectTrigger id="qr-position" className="w-full" data-testid="quick-reply-text-position"><SelectValue /></SelectTrigger>
+              <SelectContent>{TEXT_POSITIONS.map((p) => <SelectItem key={p} value={p}>{t.quickReplies.textPositions[p]}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+        )}
         <label className="flex items-start gap-2 text-sm">
           <Checkbox checked={isActive} onCheckedChange={(v) => setIsActive(v === true)} disabled={saving} className="mt-0.5" />
           <span><span className="font-medium">{t.quickReplies.active}</span><br /><span className="text-xs text-muted-foreground">{t.quickReplies.activeNote}</span></span>
@@ -162,6 +172,7 @@ function Editor({ companies, reply, onDone }: { companies: { value: string; labe
         <p className="text-sm font-medium">{t.quickReplies.preview}</p>
         <QuickReplyPreview
           text={body}
+          textPosition={textPosition}
           customerName={t.quickReplies.sampleName}
           contactLabel={t.quickReplies.sampleName}
           files={items.map((i) => i.kind === "new"
