@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summarizeDay, validDay, type DayTaskRow } from "../../src/lib/task-day.ts";
+import { summarizeDay, summarizeDue, validDay, type DayTaskRow } from "../../src/lib/task-day.ts";
 
 const day = { start: "2026-12-03T22:00:00.000Z", end: "2026-12-04T22:00:00.000Z" };   // 4 Dec in Cairo (UTC+2)
 const t = (id: string, o: Partial<DayTaskRow> = {}): DayTaskRow => ({ id, status: "open", created_at: "2026-12-04T08:00:00Z", created_by: "ann", completed_at: null, completed_by: null, ...o });
@@ -42,4 +42,19 @@ test("a completed task whose completion time is outside the day is not counted a
 test("validDay accepts real days only", () => {
   assert.equal(validDay("2026-12-04"), "2026-12-04");
   for (const bad of ["2026-02-30", "2026-13-01", "12/04/2026", "", null, undefined, "2026-12-4"]) assert.equal(validDay(bad), null);
+});
+
+test("by due date: tasks count on the day they are dated, per assignee, whenever they were logged or finished", () => {
+  const b = { start: "2026-12-09T00:00:00.000Z", end: "2026-12-10T00:00:00.000Z" };
+  const due = "2026-12-09T12:00:00.000Z";
+  const s = summarizeDue([
+    { status: "completed", due_at: due, assigned_to: "a" },
+    { status: "open", due_at: due, assigned_to: "a" },
+    { status: "canceled", due_at: due, assigned_to: null },
+    { status: "completed", due_at: "2026-12-10T00:00:00.000Z", assigned_to: "a" },
+    { status: "open", due_at: null, assigned_to: "a" },
+  ], b);
+  assert.deepEqual([s.total, s.completed, s.open, s.canceled], [3, 1, 1, 1]);
+  assert.deepEqual(s.people.map((p) => [p.userId, p.total]), [["a", 2], ["", 1]]);
+  assert.equal(summarizeDue([{ status: "open", due_at: due, assigned_to: "a" }], b, "z").total, 0);
 });

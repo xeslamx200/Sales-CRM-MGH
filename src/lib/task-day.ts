@@ -69,3 +69,36 @@ export function validDay(s: string | null | undefined): string | null {
   const d = new Date(`${s}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : null;
 }
+
+/** The other way to read a day: the tasks DUE that day (the date the person gave the task), whenever they were typed in or finished. */
+export type DueTaskRow = { status: DayTaskRow["status"]; due_at: string | null; assigned_to: string | null };
+
+export type PersonDue = {
+  userId: string;   // "" = assigned to nobody
+  total: number; completed: number; inProgress: number; open: number; canceled: number;
+};
+export type DueSummary = Omit<PersonDue, "userId"> & { people: PersonDue[] };
+
+export const dueInDay = (r: Pick<DueTaskRow, "due_at">, b: DayBounds) => inDay(r.due_at, b);
+
+export function summarizeDue(rows: DueTaskRow[], b: DayBounds, onlyUser?: string | null): DueSummary {
+  const by = new Map<string, PersonDue>();
+  for (const r of rows) {
+    const userId = r.assigned_to ?? "";
+    if (!dueInDay(r, b) || (onlyUser && userId !== onlyUser)) continue;
+    let p = by.get(userId);
+    if (!p) { p = { userId, total: 0, completed: 0, inProgress: 0, open: 0, canceled: 0 }; by.set(userId, p); }
+    p.total++;
+    if (r.status === "completed") p.completed++;
+    else if (r.status === "in_progress") p.inProgress++;
+    else if (r.status === "canceled") p.canceled++;
+    else p.open++;
+  }
+  const people = [...by.values()].sort((a, c) => c.total - a.total || a.userId.localeCompare(c.userId));
+  const sum = (k: keyof Omit<PersonDue, "userId">) => people.reduce((n, p) => n + p[k], 0);
+  return { people, total: sum("total"), completed: sum("completed"), inProgress: sum("inProgress"), open: sum("open"), canceled: sum("canceled") };
+}
+
+/** What the chosen day means: the due date (default), or what was logged / finished on it. */
+export const DAY_BASES = ["due", "created", "completed"] as const;
+export type DayBasis = (typeof DAY_BASES)[number];

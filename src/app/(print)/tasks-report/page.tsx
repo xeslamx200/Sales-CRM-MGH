@@ -3,11 +3,81 @@ import { EmptyState } from "@/components/app/states";
 import { getViewer, isAdminOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { dayBounds, todayBounds } from "@/server/crm";
-import { loadTaskDay } from "@/server/data/task-day";
-import { completedInDay, createdInDay, validDay } from "@/lib/task-day.ts";
+import { loadDueDay, loadTaskDay } from "@/server/data/task-day";
+import { DAY_BASES, completedInDay, createdInDay, validDay } from "@/lib/task-day.ts";
 import { formatDate, formatDateTime, formatNumber } from "@/lib/format.ts";
-import { fmt } from "@/i18n";
-import { str, uuid, type SP } from "@/lib/search-params";
+import { fmt, type Dictionary, type Locale } from "@/i18n";
+import { oneOf, str, uuid, type SP } from "@/lib/search-params";
+
+/** The report when the day means the due date: each person's tasks dated that day, with when each was logged and finished. */
+function DueReport({ rows, summary, truncated, company, day, tz, t, locale, person }: Awaited<ReturnType<typeof loadDueDay>> & {
+  company: string; day: string; tz: string; t: Dictionary; locale: Locale; person: string | null;
+}) {
+  const d = t.tasks.day;
+  const n = (v: number) => formatNumber(v, locale);
+  const when = (iso: string | null) => (iso ? formatDateTime(iso, tz, locale) : "—");
+  const name = (userId: string) => (userId ? rows.find((r) => r.assigned_to === userId)?.assignee?.full_name || "—" : t.common.unassigned);
+  const columns = [
+    ["total", d.dueTotal], ["completed", d.dueCompleted], ["inProgress", d.inProgress], ["open", d.open], ["canceled", d.canceled],
+  ] as const;
+  const th = "px-2 py-1.5 text-start font-medium";
+  const td = "px-2 py-1.5 align-top";
+
+  return (
+    <div dir={locale === "ar" ? "rtl" : "ltr"} className="space-y-5" data-testid="tasks-report">
+      <style>{"@page { size: A4 portrait; margin: 10mm; } @media print { body { background: #fff !important; } thead { display: table-header-group; } tr { break-inside: avoid; } }"}</style>
+      <header className="flex items-start justify-between gap-4">
+        <div className="space-y-0.5">
+          <h1 className="text-xl font-semibold">{d.reportTitle}</h1>
+          <p className="text-sm">{company} · <span className="font-medium">{formatDate(day, tz, locale)}</span>{person && <> · {name(person)}</>}</p>
+          <p className="text-xs text-muted-foreground">{d.generatedAt}: {formatDateTime(new Date(), tz, locale)}</p>
+          <p className="text-xs text-muted-foreground print:hidden">{t.shifts.printHint}</p>
+        </div>
+        <PrintButton label={t.shifts.downloadPdf} auto={false} />
+      </header>
+
+      <section>
+        <dl className="grid grid-cols-5 gap-2">
+          {columns.map(([key, label]) => (
+            <div key={key} className="rounded-md border p-2">
+              <dt className="text-[11px] text-muted-foreground">{label}</dt>
+              <dd className="text-xl font-semibold tabular-nums">{n(summary[key])}</dd>
+            </div>
+          ))}
+        </dl>
+        {truncated && <p className="mt-1 text-xs text-destructive">{fmt(d.truncated, { n: n(5000) })}</p>}
+      </section>
+
+      {summary.people.length === 0 ? <EmptyState title={d.none} /> : summary.people.map((p) => (
+        <section key={p.userId} className="space-y-2" data-testid="tasks-report-person">
+          <h2 className="border-b pb-1 text-base font-semibold">{name(p.userId)}
+            <span className="ms-2 text-xs font-normal text-muted-foreground">{d.dueTotal}: {n(p.total)} · {d.dueCompleted}: {n(p.completed)}</span>
+          </h2>
+          <table className="w-full border text-xs">
+            <thead className="bg-muted/60"><tr>
+              <th className={th}>{d.colTitle}</th><th className={th}>{d.colStatus}</th><th className={th}>{d.colPriority}</th>
+              <th className={th}>{d.colCreated}</th><th className={th}>{d.colCompleted}</th><th className={th}>{d.colOutcome}</th><th className={th}>{d.colRelated}</th>
+            </tr></thead>
+            <tbody>
+              {rows.filter((r) => (r.assigned_to ?? "") === p.userId).map((r) => (
+                <tr key={r.id} className="border-t">
+                  <td className={td}><span className="font-medium">{r.title}</span>{r.description && <span className="block whitespace-pre-wrap text-muted-foreground">{r.description}</span>}</td>
+                  <td className={td}>{t.enums.taskStatus[r.status]}</td>
+                  <td className={td}>{t.enums.priority[r.priority]}</td>
+                  <td className={`${td} whitespace-nowrap`}>{when(r.created_at)}</td>
+                  <td className={`${td} whitespace-nowrap`}>{when(r.status === "completed" ? r.completed_at : null)}</td>
+                  <td className={`${td} whitespace-pre-wrap`}>{r.outcome ?? "—"}</td>
+                  <td className={td}>{r.lead?.title ?? r.contact?.full_name ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ))}
+      <p className="text-xs text-muted-foreground">{d.dueNote}</p>
+    </div>
+  );
+}
 
 /** Printable report of one day's tasks, person by person (the browser's "Save as PDF" turns it into a PDF). Company admins only. */
 export default async function TasksReportPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -23,6 +93,10 @@ export default async function TasksReportPage({ searchParams }: { searchParams: 
   const person = uuid(sp, "person");
   const bounds = dayBounds(day, tz);
   const supabase = await createClient();
+  if ((oneOf(sp, "by", DAY_BASES) ?? "due") === "due") {
+    const due = await loadDueDay(supabase, { companyIds: [company.id], bounds, person });
+    return <DueReport {...due} company={company.name} day={day} tz={tz} t={t} locale={locale} person={person} />;
+  }
   const { rows, summary, truncated } = await loadTaskDay(supabase, { companyIds: [company.id], bounds, person });
 
   const n = (v: number) => formatNumber(v, locale);

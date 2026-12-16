@@ -333,7 +333,7 @@ export const ar = {
     systemUser: "النظام",
     fields: { title: "العنوان", description: "الوصف", priority: "الأولوية", due_at: "الموعد" },
     day: {
-      filterDay: "اليوم", filterPerson: "الشخص", filterBy: "الحساب على", byCreated: "يوم الإنشاء", byCompleted: "يوم الإنجاز",
+      filterDay: "اليوم", filterPerson: "الشخص", filterBy: "الحساب على", byDue: "تاريخ الاستحقاق", dueTotal: "مهام تاريخها اليوم", dueCompleted: "منجزة", dueNote: "المهام التي تاريخ استحقاقها هذا اليوم (بتوقيت الشركة)، بحالتها الآن، مهما كان وقت تسجيلها أو إنجازها. المهام التي بلا تاريخ استحقاق لا تظهر هنا.", byCreated: "يوم الإنشاء", byCompleted: "يوم الإنجاز",
       title: "ملخص اليوم", titleFor: "ملخص يوم {day}",
       total: "إجمالي المهام المُنشأة", completedThatDay: "أُنجزت في اليوم", doneOfCreated: "منجزة منها", inProgress: "قيد التنفيذ", open: "مفتوحة", canceled: "ملغاة",
       totalRow: "الإجمالي", person: "الشخص", created: "أنشأ", completed: "أنجز", perPerson: "كل شخص على حدة",

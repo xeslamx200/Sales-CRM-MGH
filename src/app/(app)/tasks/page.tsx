@@ -12,10 +12,10 @@ import { createClient } from "@/server/supabase/server";
 import { listMembers, peopleOptions } from "@/server/data/members";
 import { PAGE_SIZE } from "@/server/data/leads";
 import { dayBounds, todayBounds } from "@/server/crm";
-import { loadTaskDay } from "@/server/data/task-day";
-import { DayTaskSummary } from "@/components/tasks/day-summary";
+import { loadDueDay, loadTaskDay } from "@/server/data/task-day";
+import { DayTaskSummary, DueDaySummary } from "@/components/tasks/day-summary";
 import { TaskCheckbox, TaskSelectAll, TaskSelection } from "@/components/tasks/bulk-select";
-import { validDay } from "@/lib/task-day.ts";
+import { DAY_BASES, validDay } from "@/lib/task-day.ts";
 import { filterText, oneOf, page as pageParam, str, uuid } from "@/lib/search-params";
 import { formatDateTime } from "@/lib/format.ts";
 import { utcToZonedLocal } from "@/lib/dates/zoned.ts";
@@ -23,7 +23,6 @@ import { cn } from "@/lib/utils";
 
 const VIEWS = ["mine", "today", "upcoming", "overdue", "completed", "team", "all"] as const;
 const STATUSES = ["open", "in_progress", "completed", "canceled"] as const;
-const BASES = ["created", "completed"] as const;
 const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 const OPEN_STATUSES = ["open", "in_progress"] as const;
 type View = (typeof VIEWS)[number];
@@ -43,9 +42,9 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const today = todayBounds(tz);
   const nowIso = new Date().toISOString();
   const supabase = await createClient();
-  // "All tasks" for one day: the day, who did it, and whether the day means "created" or "completed" (admin tab; the database lets admins read the company's tasks)
+  // "All tasks" for one day: the day, whose, and what the day means: due date (default), created or completed (admin tab; the database lets admins read the company's tasks)
   const day = view === "all" ? validDay(str(sp, "day")) : null;
-  const by = oneOf(sp, "by", BASES) ?? "created";
+  const by = oneOf(sp, "by", DAY_BASES) ?? "due";
   const person = view === "all" ? uuid(sp, "person") : null;
   const bounds = day ? dayBounds(day, tz) : null;
   const membersP = listMembers(supabase, viewer.scopeCompanyIds, { activeOnly: true });   // read alongside the tasks below
@@ -69,9 +68,11 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
     case "all": {
       // every task of every person of the company, any status, unassigned ones too (RLS limits this to the companies the viewer is admin of, plus their own tasks elsewhere)
       if (bounds) {
-        q = by === "created" ? q.gte("created_at", bounds.start).lt("created_at", bounds.end) : q.eq("status", "completed").gte("completed_at", bounds.start).lt("completed_at", bounds.end);
-        if (person) q = by === "created" ? q.eq("created_by", person) : q.eq("completed_by", person);
-        q = q.order(by === "created" ? "created_at" : "completed_at", { ascending: true });
+        const column = by === "due" ? "due_at" : by === "created" ? "created_at" : "completed_at";
+        q = q.gte(column, bounds.start).lt(column, bounds.end);
+        if (by === "completed") q = q.eq("status", "completed");
+        if (person) q = q.eq(by === "due" ? "assigned_to" : by === "created" ? "created_by" : "completed_by", person);
+        q = q.order(column, { ascending: true });
       } else q = q.order("created_at", { ascending: false });
       const who = uuid(sp, "assignee");
       if (who) q = q.eq("assigned_to", who);
@@ -91,19 +92,22 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   if (prio) q = q.eq("priority", prio);
   if (openStatus) q = q.eq("status", openStatus);
   if (onBounds) q = view === "completed" ? q.gte("completed_at", onBounds.start).lt("completed_at", onBounds.end) : q.gte("due_at", onBounds.start).lt("due_at", onBounds.end);
-  const dayP = bounds ? loadTaskDay(supabase, { companyIds: comp ? [comp] : viewer.scopeCompanyIds, bounds, person }) : null;
-  const [{ data, count, error }, members, dayData] = await Promise.all([q.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1), membersP, dayP]);
+  const dayScope = bounds ? { companyIds: comp ? [comp] : viewer.scopeCompanyIds, bounds, person } : null;
+  const dueP = dayScope && by === "due" ? loadDueDay(supabase, dayScope) : null;
+  const dayP = dayScope && by !== "due" ? loadTaskDay(supabase, dayScope) : null;
+  const [{ data, count, error }, members, dayData, dueData] = await Promise.all([q.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1), membersP, dayP, dueP]);
   if (error) throw error;
   const names: Record<string, string> = {};
   for (const m of members) names[m.userId] = m.fullName;
   for (const r of dayData?.rows ?? []) { names[r.created_by] ??= r.creator?.full_name ?? ""; if (r.completed_by) names[r.completed_by] ??= r.completer?.full_name ?? ""; }
+  for (const r of dueData?.rows ?? []) if (r.assigned_to) names[r.assigned_to] ??= r.assignee?.full_name ?? "";
   const keep = (extra: Record<string, string>) => {
     const p = new URLSearchParams({ view: "all", ...Object.fromEntries(Object.entries({ day, by, person, assignee: uuid(sp, "assignee"), status: oneOf(sp, "status", STATUSES), q: text, priority: prio, company: comp }).filter(([, v]) => v)) as Record<string, string> });
     for (const [k, v] of Object.entries(extra)) p.set(k, v);
     return `/tasks?${p.toString()}`;
   };
   const reportCompany = viewer.activeCompany && isAdminOf(viewer, viewer.activeCompany.id) ? viewer.activeCompany : null;
-  const reportHref = day && reportCompany ? `/tasks-report?${new URLSearchParams({ day, ...(person ? { person } : {}) }).toString()}` : null;
+  const reportHref = day && reportCompany ? `/tasks-report?${new URLSearchParams({ day, ...(by === "due" ? {} : { by }), ...(person ? { person } : {}) }).toString()}` : null;
 
   // What was edited, for the admins (RLS lets only a company's admins read task_edits, so for everyone else this is empty)
   const edits = new Map<string, TaskEditRow[]>();
@@ -174,7 +178,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
           searchFilter,
           { type: "date", name: "day", label: t.tasks.day.filterDay },
           { type: "select", name: "person", label: t.tasks.day.filterPerson, options: peopleOptions(members) },
-          ...(day ? [{ type: "select" as const, name: "by", label: t.tasks.day.filterBy, allLabel: t.tasks.day.byCreated, options: [{ value: "completed", label: t.tasks.day.byCompleted }] }] : []),
+          ...(day ? [{ type: "select" as const, name: "by", label: t.tasks.day.filterBy, allLabel: t.tasks.day.byDue, options: [{ value: "created", label: t.tasks.day.byCreated }, { value: "completed", label: t.tasks.day.byCompleted }] }] : []),
           { type: "select", name: "assignee", label: t.records.assignee, options: peopleOptions(members) },
           { type: "select", name: "status", label: t.common.status, options: STATUSES.map((s) => ({ value: s, label: t.enums.taskStatus[s] })) },
           priorityFilter,
@@ -186,6 +190,12 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
         <DayTaskSummary
           summary={dayData.summary} names={names} day={day} tz={tz} t={t} locale={locale} person={person}
           reportHref={reportHref} personHref={(id) => keep({ person: id })} truncated={dayData.truncated} limit={5000}
+        />
+      )}
+      {day && dueData && (
+        <DueDaySummary
+          summary={dueData.summary} names={names} day={day} tz={tz} t={t} locale={locale} person={person}
+          reportHref={reportHref} personHref={(id) => keep({ person: id })} truncated={dueData.truncated} limit={5000}
         />
       )}
       {/* A new tab, filter or page starts with nothing ticked */}

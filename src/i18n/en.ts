@@ -335,7 +335,7 @@ export const en: Dictionary = {
     systemUser: "System",
     fields: { title: "Title", description: "Description", priority: "Priority", due_at: "Due date" },
     day: {
-      filterDay: "Day", filterPerson: "Person", filterBy: "Count by", byCreated: "Day created", byCompleted: "Day completed",
+      filterDay: "Day", filterPerson: "Person", filterBy: "Count by", byDue: "Due date", dueTotal: "Due that day", dueCompleted: "Completed", dueNote: "Tasks whose due date is this day (company time zone), with their status now, whenever they were logged or finished. Tasks with no due date are not listed here.", byCreated: "Day created", byCompleted: "Day completed",
       title: "Day summary", titleFor: "Summary of {day}",
       total: "Tasks created", completedThatDay: "Completed that day", doneOfCreated: "of them completed", inProgress: "In progress", open: "Open", canceled: "Canceled",
       totalRow: "Total", person: "Person", created: "Created", completed: "Completed", perPerson: "Person by person",
