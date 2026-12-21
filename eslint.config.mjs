@@ -15,6 +15,7 @@ const SERVICE_ROLE_ALLOWED = [
   "src/server/auth/people.ts",
   "src/server/rate-limit.ts",
   "src/server/attachments.ts",
+  "src/server/software.ts",   // private Storage I/O for project files AFTER a user-session check, and the company people list (names only) for the owner picker
   "src/server/fx.ts",   // writes the public exchange-rate table (no user data) through the service-only upsert_fx_rates RPC
   "src/app/api/webhooks/**",
   "src/app/api/cron/**",

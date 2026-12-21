@@ -20,6 +20,7 @@ import { ADMIN_AREAS } from "@/lib/permissions";
 import { inboxNumberEntries } from "@/lib/inbox-numbers.ts";
 import { canAdminAny, dashboardAccess, getViewer, isAnyAdmin, isAnyManager, rolePagesHidden } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
+import { softwareCompanyIds } from "@/server/software";
 
 // Browser tab: "<company name> CRM" (the company the user is working in), and "<page> · <company name> CRM" on the other pages.
 export async function generateMetadata(): Promise<Metadata> {
@@ -37,7 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // Everything below runs with the user's session; RLS limits each count.
   // One round trip for everything the shell needs (lists, counters, menu settings, colours).
-  const [notifications, unreadNotifications, unreadInbox, waNumbers, uiSettings, brand, dashboard] = await Promise.all([
+  const [notifications, unreadNotifications, unreadInbox, waNumbers, uiSettings, brand, dashboard, softwareIds] = await Promise.all([
     supabase.from("notifications")
       .select("id, title, body, entity_type, entity_id, read_at, created_at")
       .eq("user_id", viewer.id).order("created_at", { ascending: false }).limit(20),
@@ -52,6 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     getCompanyUiSettings(supabase, viewer.activeCompany),
     getBranding(supabase, viewer.activeCompany?.id),
     dashboardAccess(viewer),
+    softwareCompanyIds(viewer),
   ]);
   const timeZone = viewer.activeCompany?.timezone ?? viewer.companies[0]?.timezone ?? "UTC";
   return (
@@ -60,7 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {viewer.activeCompany && <PresenceBeat companyId={viewer.activeCompany.id} />}
       {brand.custom && <style dangerouslySetInnerHTML={{ __html: brandStyleText(brandCssVars(brand.colors)) }} />}
       <AppSidebar
-        access={{ anyAdmin: isAnyAdmin(viewer), anyManager: isAnyManager(viewer), superAdmin: viewer.isSuperAdmin, adminAreas: ADMIN_AREAS.filter((a) => canAdminAny(viewer, a)) }}
+        access={{ anyAdmin: isAnyAdmin(viewer), anyManager: isAnyManager(viewer), superAdmin: viewer.isSuperAdmin, adminAreas: ADMIN_AREAS.filter((a) => canAdminAny(viewer, a)), software: softwareIds.length > 0 }}
         unreadInbox={unreadInbox.count ?? 0}
         inboxNumbers={inboxNumberEntries(waNumbers.data ?? [], unreadInbox.data ?? [])}
         hiddenHrefs={[...uiSettings.hiddenNav, ...rolePagesHidden(viewer), ...(dashboard === "none" ? ["/"] : [])]}

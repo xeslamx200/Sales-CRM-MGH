@@ -1,0 +1,110 @@
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { cache } from "react";
+import { createClient } from "@/server/supabase/server";
+import { createAdminClient } from "@/server/supabase/admin";
+import { AppError, check } from "@/server/action";
+import { isAdminOf, type Viewer } from "@/server/auth/viewer";
+import { MEDIA_BUCKET, storageKeyName } from "@/server/whatsapp/media";
+import { normalizeWebsite, SOFTWARE_MAX_UPLOAD, SOFTWARE_UPLOAD_TYPES } from "@/lib/software.ts";
+import type { Json } from "@/types/database";
+
+/** The companies whose software section this person may open: their admin companies (all of them for the super admin) plus the ones where the owner listed them. */
+export const softwareCompanyIds = cache(async (viewer: Viewer): Promise<string[]> => {
+  const real = viewer.companies.filter((c) => !c.isSandbox);
+  const ids = new Set(real.filter((c) => isAdminOf(viewer, c.id)).map((c) => c.id));
+  const { data } = await (await createClient()).from("software_members").select("company_id").eq("user_id", viewer.id);
+  for (const r of data ?? []) if (real.some((c) => c.id === r.company_id)) ids.add(r.company_id);
+  return [...ids];
+});
+
+async function removeFiles(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  const { error } = await createAdminClient().storage.from(MEDIA_BUCKET).remove(paths);
+  if (error) console.error("[software] could not remove files", { count: paths.length });   // an orphan file costs a little space, nothing else
+}
+
+export type SoftwareProjectInput = {
+  id: string | null; companyId: string; clientName: string; website: string; staffCount: number | null; whatsappNumbers: number; instagramAccounts: number;
+  messengerPages: number; otherChannels: string; requirements: string; status: string; ownerId: string | null;
+};
+
+export async function saveSoftwareProjectServer(d: SoftwareProjectInput): Promise<string> {
+  const site = normalizeWebsite(d.website);
+  if (d.website.trim() !== "" && site === null) throw new AppError("software.invalid");
+  const data: Json = {
+    client_name: d.clientName, website: site ?? "", staff_count: d.staffCount, whatsapp_numbers: d.whatsappNumbers, instagram_accounts: d.instagramAccounts,
+    messenger_pages: d.messengerPages, other_channels: d.otherChannels, requirements: d.requirements, status: d.status, owner_id: d.ownerId,
+  };
+  const res = await (await createClient()).rpc("save_software_project", { p_id: d.id as string, p_company_id: d.companyId, p_data: data });
+  return check(res) as string;
+}
+
+export async function deleteSoftwareProjectServer(id: string): Promise<void> {
+  const res = await (await createClient()).rpc("delete_software_project", { p_id: id });
+  const paths = check(res);
+  await removeFiles(Array.isArray(paths) ? paths.filter((p): p is string => typeof p === "string") : []);
+}
+
+/** Step 1 of uploading a file to a project: a one-time signed URL under the project's own folder (the user must be able to see the project). */
+export async function prepareSoftwareUpload(input: { projectId: string; filename: string; mimeType: string; size: number }) {
+  const supabase = await createClient();
+  const { data: p } = await supabase.from("software_projects").select("id, company_id").eq("id", input.projectId).maybeSingle();
+  if (!p) throw new AppError("auth.forbidden");
+  if (!SOFTWARE_UPLOAD_TYPES[input.mimeType]) throw new AppError("media.unsupported_type");
+  if (input.size <= 0 || input.size > SOFTWARE_MAX_UPLOAD) throw new AppError("media.too_large");
+  const path = `software/${p.company_id}/${p.id}/${randomBytes(9).toString("hex")}/${storageKeyName(input.filename)}`;
+  const { data, error } = await createAdminClient().storage.from(MEDIA_BUCKET).createSignedUploadUrl(path);
+  if (error || !data) throw new AppError("generic");
+  return { path: data.path, token: data.token };
+}
+
+export async function addSoftwareFileServer(d: { projectId: string; deliverableId: string | null; kind: string; title: string; path: string | null; url: string | null; mimeType: string | null }): Promise<string> {
+  const supabase = await createClient();
+  let size: number | null = null;
+  if (d.path) {
+    // the file must really be in Storage with a permitted type and size (the database checks the folder)
+    const { data, error } = await createAdminClient().storage.from(MEDIA_BUCKET).info(d.path);
+    if (error || !data) throw new AppError("media.not_uploaded");
+    const type = (data.contentType ?? d.mimeType ?? "").split(";")[0] ?? "";
+    size = data.size ?? 0;
+    if (!SOFTWARE_UPLOAD_TYPES[type]) { await removeFiles([d.path]); throw new AppError("media.unsupported_type"); }
+    if (size <= 0 || size > SOFTWARE_MAX_UPLOAD) { await removeFiles([d.path]); throw new AppError("media.too_large"); }
+  }
+  const res = await supabase.rpc("add_software_file", {
+    p_project_id: d.projectId, p_deliverable_id: d.deliverableId as string, p_kind: d.kind, p_title: d.title, p_storage_path: d.path as string, p_url: d.url as string,
+    p_mime_type: d.mimeType as string, p_size: size as number,
+  });
+  if (res.error) {
+    if (d.path) await removeFiles([d.path]);
+    throw res.error;
+  }
+  return res.data as string;
+}
+
+export async function deleteSoftwareFileServer(id: string): Promise<void> {
+  const res = await (await createClient()).rpc("delete_software_file", { p_id: id });
+  const path = check(res);
+  if (typeof path === "string") await removeFiles([path]);
+}
+
+/** Where a file or link of a project lives, after the user's own session has read the row (RLS): a link, or a 60-second signed URL. */
+export async function softwareFileTarget(id: string): Promise<string> {
+  const { data } = await (await createClient()).from("software_files").select("storage_path, url").eq("id", id).maybeSingle();
+  if (!data) throw new AppError("media.unavailable");
+  if (data.url) return data.url;
+  const signed = await createAdminClient().storage.from(MEDIA_BUCKET).createSignedUrl(data.storage_path ?? "", 60);
+  if (signed.error || !signed.data) throw new AppError("media.unavailable");
+  return signed.data.signedUrl;
+}
+
+
+/** The people of a set of companies (names only), for the "sales owner" picker and the access list. Only called after the caller's own software access was checked. */
+export async function companyPeople(companyIds: string[]): Promise<{ id: string; name: string; companyId: string }[]> {
+  if (companyIds.length === 0) return [];
+  const { data } = await createAdminClient().from("company_memberships")
+    .select("company_id, user_id, profile:profiles!company_memberships_user_id_fkey(full_name, is_active)")
+    .in("company_id", companyIds).eq("is_active", true);
+  return (data ?? []).filter((r) => r.profile?.is_active).map((r) => ({ id: r.user_id, name: r.profile?.full_name ?? "", companyId: r.company_id }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}

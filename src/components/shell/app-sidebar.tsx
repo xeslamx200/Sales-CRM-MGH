@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { Activity, BarChart3, Building2, CheckSquare, Contact, Copy, LayoutDashboard, MessageCircle, MessageSquareText, Bot, BookOpen, Phone, ScrollText, Target, Users, UsersRound, Trophy, Workflow, CalendarCheck, GraduationCap, SlidersHorizontal } from "lucide-react";
+import { Activity, BarChart3, Building2, CheckSquare, Contact, Copy, LayoutDashboard, MessageCircle, MessageSquareText, Bot, BookOpen, Phone, ScrollText, Target, Users, UsersRound, Trophy, Workflow, CalendarCheck, GraduationCap, SlidersHorizontal, Code2 } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail, useSidebar,
@@ -10,7 +10,7 @@ import {
 import { useI18n } from "@/components/i18n-provider";
 import type { InboxNumber } from "@/lib/inbox-numbers.ts";
 
-export type NavAccess = { anyAdmin: boolean; anyManager: boolean; superAdmin: boolean; adminAreas: readonly string[] };
+export type NavAccess = { anyAdmin: boolean; anyManager: boolean; superAdmin: boolean; adminAreas: readonly string[]; software?: boolean };
 
 type Item = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number };
 
@@ -60,6 +60,7 @@ export function AppSidebar({ access, unreadInbox, inboxNumbers = [], hiddenHrefs
     { href: "/performance", label: t.nav.performance, icon: Trophy },
     { href: "/tasks", label: t.nav.tasks, icon: CheckSquare },
     { href: "/reports", label: t.nav.reports, icon: BarChart3 },
+    ...(access.software ? [{ href: "/software", label: t.nav.software, icon: Code2 }] : []),
   ];
   const admin: Item[] = [
     ...(access.anyAdmin ? [{ href: "/admin/settings", label: t.nav.settings, icon: SlidersHorizontal }] : []),

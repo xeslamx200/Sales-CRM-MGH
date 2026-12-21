@@ -1,0 +1,53 @@
+/** Software section: the fixed lists and the progress arithmetic (pure, no I/O). */
+export const SOFTWARE_STAGES = ["proposal", "documentation", "design", "development", "testing", "delivery"] as const;
+export type SoftwareStage = (typeof SOFTWARE_STAGES)[number];
+export const SOFTWARE_STATUSES = ["new", "proposal_sent", "in_progress", "delivered", "on_hold", "canceled"] as const;
+export type SoftwareStatus = (typeof SOFTWARE_STATUSES)[number];
+export const SOFTWARE_FILE_KINDS = ["proposal", "documentation", "spec", "other"] as const;
+export type SoftwareFileKind = (typeof SOFTWARE_FILE_KINDS)[number];
+
+/** Uploads accepted for a project (documents and pictures), and the size limit. */
+export const SOFTWARE_UPLOAD_TYPES: Record<string, string> = {
+  "application/pdf": "pdf",
+  "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.ms-excel": "xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.ms-powerpoint": "ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+  "text/plain": "txt",
+  "text/markdown": "md",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "application/zip": "zip",
+};
+export const SOFTWARE_MAX_UPLOAD = 25 * 1024 * 1024;
+
+export const asStage = (v: unknown): SoftwareStage => (SOFTWARE_STAGES as readonly string[]).includes(v as string) ? (v as SoftwareStage) : "development";
+export const asStatus = (v: unknown): SoftwareStatus => (SOFTWARE_STATUSES as readonly string[]).includes(v as string) ? (v as SoftwareStatus) : "new";
+export const asFileKind = (v: unknown): SoftwareFileKind => (SOFTWARE_FILE_KINDS as readonly string[]).includes(v as string) ? (v as SoftwareFileKind) : "other";
+
+export type Progress = { total: number; delivered: number; remaining: number; percent: number };
+
+/** Delivered versus remaining over a list of items (an empty list is 0%). */
+export function progressOf(items: readonly { is_delivered: boolean }[]): Progress {
+  const total = items.length;
+  const delivered = items.filter((i) => i.is_delivered).length;
+  return { total, delivered, remaining: total - delivered, percent: total === 0 ? 0 : Math.round((delivered / total) * 100) };
+}
+
+/** Per-stage progress, in the fixed stage order (stages with no items are kept, at 0 of 0). */
+export function progressByStage(items: readonly { stage: string; is_delivered: boolean }[]): Record<SoftwareStage, Progress> {
+  const out = {} as Record<SoftwareStage, Progress>;
+  for (const s of SOFTWARE_STAGES) out[s] = progressOf(items.filter((i) => i.stage === s));
+  return out;
+}
+
+/** A website typed by hand: accept "acme.com" and make it a link; anything that is not http(s) is rejected (null). */
+export function normalizeWebsite(raw: string): string | null {
+  const v = raw.trim();
+  if (v === "") return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`;
+  return /^https?:\/\/[^\s]+$/i.test(withScheme) && withScheme.length <= 300 ? withScheme : null;
+}

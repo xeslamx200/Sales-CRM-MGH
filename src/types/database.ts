@@ -1205,6 +1205,104 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"software_members": {
+                  Row: {
+                    "company_id": string,"user_id": string,"granted_by": string | null,"created_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"user_id": string,"granted_by"?: string | null,"created_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"user_id"?: string,"granted_by"?: string | null,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "software_members_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "software_members_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"software_projects": {
+                  Row: {
+                    "id": string,"company_id": string,"client_name": string,"contact_id": string | null,"website": string | null,"staff_count": number | null,"whatsapp_numbers": number,"instagram_accounts": number,"messenger_pages": number,"other_channels": string | null,"requirements": string | null,"status": string,"owner_id": string | null,"created_by": string | null,"updated_by": string | null,"created_at": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"company_id": string,"client_name": string,"contact_id"?: string | null,"website"?: string | null,"staff_count"?: number | null,"whatsapp_numbers"?: number,"instagram_accounts"?: number,"messenger_pages"?: number,"other_channels"?: string | null,"requirements"?: string | null,"status"?: string,"owner_id"?: string | null,"created_by"?: string | null,"updated_by"?: string | null,"created_at"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "id"?: string,"company_id"?: string,"client_name"?: string,"contact_id"?: string | null,"website"?: string | null,"staff_count"?: number | null,"whatsapp_numbers"?: number,"instagram_accounts"?: number,"messenger_pages"?: number,"other_channels"?: string | null,"requirements"?: string | null,"status"?: string,"owner_id"?: string | null,"created_by"?: string | null,"updated_by"?: string | null,"created_at"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "software_projects_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "software_projects_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "software_projects_contact_id_fkey"
+      columns: ["contact_id"]
+isOneToOne: false
+      referencedRelation: "contacts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"software_deliverables": {
+                  Row: {
+                    "id": string,"project_id": string,"company_id": string,"stage": string,"title": string | null,"is_delivered": boolean,"delivered_at": string | null,"delivered_by": string | null,"note": string | null,"sort_order": number,"created_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"project_id": string,"company_id": string,"stage": string,"title"?: string | null,"is_delivered"?: boolean,"delivered_at"?: string | null,"delivered_by"?: string | null,"note"?: string | null,"sort_order"?: number,"created_at"?: string
+                  }
+                  Update: {
+                    "id"?: string,"project_id"?: string,"company_id"?: string,"stage"?: string,"title"?: string | null,"is_delivered"?: boolean,"delivered_at"?: string | null,"delivered_by"?: string | null,"note"?: string | null,"sort_order"?: number,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "software_deliverables_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "software_projects"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"software_files": {
+                  Row: {
+                    "id": string,"project_id": string,"company_id": string,"deliverable_id": string | null,"kind": string,"title": string,"storage_path": string | null,"url": string | null,"mime_type": string | null,"size": number | null,"created_by": string | null,"created_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"project_id": string,"company_id": string,"deliverable_id"?: string | null,"kind": string,"title": string,"storage_path"?: string | null,"url"?: string | null,"mime_type"?: string | null,"size"?: number | null,"created_by"?: string | null,"created_at"?: string
+                  }
+                  Update: {
+                    "id"?: string,"project_id"?: string,"company_id"?: string,"deliverable_id"?: string | null,"kind"?: string,"title"?: string,"storage_path"?: string | null,"url"?: string | null,"mime_type"?: string | null,"size"?: number | null,"created_by"?: string | null,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "software_files_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "software_projects"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"quick_replies": {
                   Row: {
                     "attachments": Json,"body": string,"company_id": string,"created_at": string,"created_by": string | null,"id": string,"is_active": boolean,"text_position": string,"title": string,"updated_at": string,"updated_by": string | null
@@ -1791,6 +1889,30 @@ isOneToOne: false
                            },
 "ai_agent_handoff":
 { Args: { "p_conversation_id": string,"p_reason": string }; Returns: undefined
+                           },
+"save_software_project":
+{ Args: { "p_company_id": string,"p_data": Json,"p_id": string }; Returns: string
+                           },
+"delete_software_project":
+{ Args: { "p_id": string }; Returns: Json
+                           },
+"set_software_deliverable":
+{ Args: { "p_delivered": boolean,"p_id": string,"p_note"?: string }; Returns: undefined
+                           },
+"add_software_deliverable":
+{ Args: { "p_project_id": string,"p_stage": string,"p_title": string }; Returns: string
+                           },
+"delete_software_deliverable":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
+"add_software_file":
+{ Args: { "p_deliverable_id": string,"p_kind": string,"p_mime_type": string,"p_project_id": string,"p_size": number,"p_storage_path": string,"p_title": string,"p_url": string }; Returns: string
+                           },
+"delete_software_file":
+{ Args: { "p_id": string }; Returns: string
+                           },
+"set_software_member":
+{ Args: { "p_company_id": string,"p_enabled": boolean,"p_user_id": string }; Returns: undefined
                            },
 "save_quick_reply":
 { Args: { "p_attachments": Json,"p_body": string,"p_company_id": string,"p_id": string,"p_is_active": boolean,"p_text_position"?: string,"p_title": string }; Returns: string
