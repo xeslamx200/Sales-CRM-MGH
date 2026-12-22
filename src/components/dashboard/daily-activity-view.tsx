@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { CalendarCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, MessageCircle, Sparkles, Wallet } from "lucide-react";
+import { CalendarCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, FileDown, MessageCircle, Sparkles, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, formatDuration, formatNumber } from "@/lib/format.ts";
 import { fmt } from "@/i18n";
+import { asCallOutcome, type CallOutcome } from "@/lib/calls.ts";
+import type { CallLogRow } from "@/server/data/call-log";
 import { cn } from "@/lib/utils";
 import type { Dictionary, Locale } from "@/i18n";
 
@@ -32,9 +34,25 @@ type Event = {
 export type DailyReport = { summary: Summary; staff: Staff[]; waiting: Waiting[]; timeline: Event[]; work_chats?: WorkChat[] };
 
 export type DailyProps = { day: string; today: string; tz: string; now: string; t: Dictionary; locale: Locale };
+/** What the staff cards add to the daily report: the calls with their notes and each person's shift of the day. */
+export type DailyExtras = {
+  calls: CallLogRow[];
+  shift: Record<string, { working: boolean; starts: string; ends: string; inShift: number; outShift: number }>;
+  /** people who have a shift at all */
+  hasShift: string[];
+};
 
 const panel = "rounded-2xl bg-card shadow-[0_1px_2px_rgba(11,31,68,0.06),0_4px_16px_rgba(11,31,68,0.04)] ring-1 ring-foreground/5";
 const FIRST_WAITING = 8;
+const FIRST_CALLS = 4;
+const OUTCOME_TONE: Record<CallOutcome, string> = {
+  interested: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  answered: "border-sky-200 bg-sky-50 text-sky-800",
+  call_back: "border-sky-200 bg-sky-50 text-sky-800",
+  no_answer: "border-border bg-muted text-muted-foreground",
+  busy: "border-border bg-muted text-muted-foreground",
+  wrong_number: "border-border bg-muted text-muted-foreground",
+};
 
 function shift(day: string, delta: number): string {
   return new Date(Date.parse(`${day}T12:00:00Z`) + delta * 86_400_000).toISOString().slice(0, 10);
@@ -98,6 +116,16 @@ function Fact({ label, value, tone }: { label: string; value: React.ReactNode; t
   );
 }
 
+function Tile({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "warn" | "good" }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border bg-background px-2.5 py-2">
+      <span className="text-[11px] leading-tight text-muted-foreground">{label}</span>
+      <span className={cn("ltr-nums text-lg font-semibold leading-none", tone === "warn" && "text-amber-800", tone === "good" && "text-emerald-700")}>{value}</span>
+      {sub && <span className="text-[11px] leading-tight text-muted-foreground">{sub}</span>}
+    </div>
+  );
+}
+
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="rounded-xl bg-muted/40 px-3 py-2">
@@ -108,7 +136,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 /** Everything that happened in the company on one day (public.report_daily_activity; nothing is recomputed here). */
-export function DailyActivityView({ report: r, ...props }: DailyProps & { report: DailyReport }) {
+export function DailyActivityView({ report: r, extras, ...props }: DailyProps & { report: DailyReport; extras?: DailyExtras }) {
   const { day, today, tz, now, t, locale } = props;
   const d = t.daily;
   const s = r.summary;
@@ -119,8 +147,12 @@ export function DailyActivityView({ report: r, ...props }: DailyProps & { report
   const time = (v: string | null | undefined) => bidi(v ? new Intl.DateTimeFormat(locale === "ar" ? "ar-u-nu-latn" : "en", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(v)) : "—");
   const money = (j: Money) => {
     const e = Object.entries(j ?? {});
-    return e.length === 0 ? "—" : e.map(([cur, amt]) => <span key={cur} className="block whitespace-nowrap">{formatCurrency(Number(amt), cur, locale)}</span>);
+    return e.length === 0 ? "—" : e.map(([cur, amt]) => <span key={cur} className="block whitespace-nowrap">{wholeMoney(Number(amt), cur)}</span>);
   };
+  // whole amounts without ".00" ("9,500 ج.م." not "9,500.00"), which made thousands read like "9.5"
+  const wholeMoney = (amt: number, cur: string) => Number.isInteger(amt)
+    ? new Intl.NumberFormat(locale === "ar" ? "ar-u-nu-latn" : "en-u-nu-latn", { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(amt)
+    : formatCurrency(amt, cur, locale);
   const hasMoney = (j: Money) => Object.keys(j ?? {}).length > 0;
   const chatsBy = new Map<string, WorkChat[]>();
   for (const c of r.work_chats ?? []) chatsBy.set(c.user_id, [...(chatsBy.get(c.user_id) ?? []), c]);
@@ -128,6 +160,8 @@ export function DailyActivityView({ report: r, ...props }: DailyProps & { report
   const split = (sys: number, phone: number, both: number) => (
     <>{d.channelSystem} <b className="ltr-nums text-foreground">{n(sys)}</b> · {d.channelPhone} <b className="ltr-nums text-foreground">{n(phone)}</b> · {d.channelBoth} <b className="ltr-nums text-foreground">{n(both)}</b></>
   );
+  const callsBy = new Map<string, CallLogRow[]>();
+  for (const c of extras?.calls ?? []) callsBy.set(c.actorId, [...(callsBy.get(c.actorId) ?? []), c]);
   const byUser = new Map<string, Event[]>();
   for (const e of r.timeline) byUser.set(e.user_id, [...(byUser.get(e.user_id) ?? []), e]);
   const labels = d.events as Record<string, string>;
@@ -146,7 +180,7 @@ export function DailyActivityView({ report: r, ...props }: DailyProps & { report
   const href = (e: Event) => (e.booking_id ? `/bookings/${e.booking_id}` : e.lead_id ? `/leads/${e.lead_id}` : e.conversation_id ? `/inbox?c=${e.conversation_id}` : e.contact_id ? `/contacts/${e.contact_id}` : null);
 
   // who did anything (used the CRM, recorded something, or has customers who wrote), the busiest first; everybody else in one line
-  const active = r.staff.filter((p) => p.first_seen || p.actions > 0 || p.customers_wrote > 0 || p.bookings > 0 || p.payments > 0 || (p.work?.chats ?? 0) > 0);
+  const active = r.staff.filter((p) => p.first_seen || p.actions > 0 || p.calls > 0 || p.customers_wrote > 0 || p.bookings > 0 || p.payments > 0 || (p.work?.chats ?? 0) > 0);
   const idle = r.staff.filter((p) => !active.includes(p));
   const online = (p: Staff) => day === today && !!p.last_seen && Date.parse(now) - Date.parse(p.last_seen) < 3 * 60_000;
   const waitingRow = (w: Waiting) => (
@@ -215,140 +249,179 @@ export function DailyActivityView({ report: r, ...props }: DailyProps & { report
               const events = byUser.get(p.uid) ?? [];
               const w = p.work;
               const mine = chatsBy.get(p.uid) ?? [];
-              return (
-                <article key={p.uid} id={`emp-${p.uid}`} className={cn(panel, "flex flex-col gap-3 p-4")} aria-label={p.name}>
-                  <header className="flex items-center gap-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary" aria-hidden="true">{p.name.trim().slice(0, 1)}</span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold">{p.name}</p>
-                      <p className="text-xs text-muted-foreground">{p.role ? roles[p.role] ?? p.role : ""}</p>
+              const calls = callsBy.get(p.uid) ?? [];
+              const sh = extras?.shift[p.uid];
+              const hasShift = extras?.hasShift.includes(p.uid) ?? false;
+              const callRow = (c: CallLogRow) => {
+                const o = asCallOutcome(c.outcome);
+                return (
+                  <li key={c.id} className="flex flex-col gap-1 px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="ltr-nums text-xs text-muted-foreground">{time(c.occurredAt)}</span>
+                      <span className="font-medium" dir="auto">{c.contactName ?? "—"}</span>
+                      {c.phone && <bdi dir="ltr" className="text-[11px] text-muted-foreground">{c.phone}</bdi>}
+                      <span className={cn("ms-auto rounded-full border px-2 py-0.5 text-[11px] font-medium", o ? OUTCOME_TONE[o] : "border-border")}>{o ? t.calls.outcomes[o] : (c.outcome ?? "—")}</span>
                     </div>
-                    <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium", online(p) ? "bg-[#e8f6ec] text-emerald-700" : p.first_seen ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
-                      {online(p) ? d.onlineNow : p.first_seen ? d.usedSystem : d.notSignedIn}
-                    </span>
+                    {c.note && <p className="whitespace-pre-wrap rounded-md bg-muted/50 px-2 py-1 text-xs leading-relaxed" dir="auto">{c.note}</p>}
+                  </li>
+                );
+              };
+              return (
+                <article key={p.uid} id={`emp-${p.uid}`} className={cn(panel, "flex flex-col gap-3 overflow-hidden")} aria-label={p.name}>
+                  <header className="bg-sidebar px-4 py-3 text-sidebar-foreground">
+                    <div className="flex items-center gap-3">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand/20 font-semibold text-white" aria-hidden="true">{p.name.trim().slice(0, 1)}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-white">{p.name}</p>
+                        <p className="text-xs text-sidebar-foreground/75">{p.role ? roles[p.role] ?? p.role : ""}</p>
+                      </div>
+                      <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium", online(p) ? "bg-emerald-500/20 text-emerald-200" : p.first_seen ? "bg-white/10 text-white" : "bg-white/5 text-sidebar-foreground/70")}>
+                        {online(p) ? d.onlineNow : p.first_seen ? d.usedSystem : d.notSignedIn}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-sidebar-foreground/80">
+                      <span>
+                        {t.shifts.shift}: {!hasShift ? t.shifts.noShiftSet : sh && !sh.working ? t.shifts.dayOff : sh ? <bdi dir="ltr">{sh.starts}–{sh.ends}</bdi> : "—"}
+                        {sh && sh.inShift + sh.outShift > 0 && <> · {t.shifts.inShift} <b className="ltr-nums text-white">{n(sh.inShift)}</b> · {t.shifts.outShift} <b className={cn("ltr-nums", sh.outShift > 0 ? "text-amber-300" : "text-white")}>{n(sh.outShift)}</b></>}
+                      </span>
+                      <a href={`/daily-report?user=${p.uid}&period=custom&from=${day}&to=${day}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 font-medium text-white hover:bg-white/20">
+                        <FileDown className="size-3.5" />{d.printReport}
+                      </a>
+                    </div>
                   </header>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/40 px-3 py-2 text-center">
-                    <div><p className="text-xs text-muted-foreground">{d.firstSeen}</p><p className="ltr-nums text-sm font-semibold">{time(p.first_seen)}</p></div>
-                    <div><p className="text-xs text-muted-foreground">{d.lastSeen}</p><p className="ltr-nums text-sm font-semibold">{time(p.last_seen)}</p></div>
-                    <div><p className="text-xs text-muted-foreground">{d.activeTime}</p><p className="ltr-nums text-sm font-semibold">{p.first_seen ? dur(p.active_seconds) : "—"}</p></div>
+                  <div className="flex flex-col gap-3 px-4 pb-4">
+                    <div className="grid grid-cols-4 gap-2 rounded-xl bg-muted/40 px-3 py-2 text-center">
+                      <div><p className="text-[11px] text-muted-foreground">{d.firstSeen}</p><p className="ltr-nums text-sm font-semibold">{time(p.first_seen)}</p></div>
+                      <div><p className="text-[11px] text-muted-foreground">{d.lastSeen}</p><p className="ltr-nums text-sm font-semibold">{time(p.last_seen)}</p></div>
+                      <div><p className="text-[11px] text-muted-foreground">{d.activeTime}</p><p className="ltr-nums text-sm font-semibold">{p.first_seen ? dur(p.active_seconds) : "—"}</p></div>
+                      <div><p className="text-[11px] text-muted-foreground">{d.sessions}</p><p className="ltr-nums text-sm font-semibold">{p.sessions == null ? "—" : n(p.sessions)}</p></div>
+                    </div>
+
+                    <div>
+                      <h4 className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-muted-foreground"><span className="h-3 w-1 rounded-full bg-brand" />{d.dayNumbers}</h4>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        <Tile label={d.calls} value={n(p.calls)} />
+                        <Tile label={d.customersWrote} value={n(p.customers_wrote)} />
+                        <Tile label={d.customersReplied} value={n(p.customers_replied)} tone={p.customers_replied > 0 ? "good" : undefined} />
+                        <Tile label={d.customersWaiting} value={n(p.customers_waiting)} tone={p.customers_waiting > 0 ? "warn" : undefined} />
+                        <Tile label={d.replySpeed} value={dur(p.avg_reply_seconds)} sub={<>{d.medianReply}: {dur(p.median_reply_seconds)}</>} />
+                        <Tile label={d.messagesSent} value={n((w?.msgs_crm ?? 0) + (w?.msgs_phone ?? 0))}
+                          sub={<>{d.channelSystem} <span className="ltr-nums">{n(w?.msgs_crm ?? 0)}</span> · {d.channelPhone} <span className="ltr-nums">{n(w?.msgs_phone ?? 0)}</span></>} />
+                        <Tile label={d.leadsReceived} value={n(p.leads_received)} />
+                        <Tile label={d.leadsAdded} value={n(p.leads_created)} />
+                        <Tile label={d.becameInterested} value={n(p.interested)} tone={p.interested > 0 ? "good" : undefined} />
+                        <Tile label={d.tasksDone} value={n(p.tasks_completed)} sub={p.tasks_overdue > 0 ? <span className="text-amber-800">{d.tasksOverdue}: <span className="ltr-nums">{n(p.tasks_overdue)}</span></span> : undefined} />
+                        <Tile label={d.bookings} value={n(p.bookings)} sub={hasMoney(p.bookings_amounts) ? money(p.bookings_amounts) : undefined} />
+                        <Tile label={d.collected} value={hasMoney(p.collected_confirmed) ? <span className="text-base">{money(p.collected_confirmed)}</span> : "—"} tone={hasMoney(p.collected_confirmed) ? "good" : undefined}
+                          sub={hasMoney(p.collected_pending) ? <>{d.collectedPending}: {money(p.collected_pending)}</> : undefined} />
+                      </div>
+                    </div>
+
+                    <div>
+                      <h4 className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                        <span className="h-3 w-1 rounded-full bg-brand" />{d.callsWithNotes} <span className="ltr-nums font-normal">({n(calls.length)})</span>
+                      </h4>
+                      {calls.length === 0 ? <p className="text-xs text-muted-foreground">{d.noCallsLogged}</p> : (
+                        <div className="overflow-hidden rounded-xl border text-sm" data-testid="staff-calls">
+                          <ul className="divide-y">{calls.slice(0, FIRST_CALLS).map(callRow)}</ul>
+                          {calls.length > FIRST_CALLS && (
+                            <details>
+                              <summary className="cursor-pointer border-t px-3 py-1.5 text-center text-xs font-medium text-primary">{fmt(d.moreCalls, { count: n(calls.length - FIRST_CALLS) })}</summary>
+                              <ul className="max-h-96 divide-y overflow-y-auto border-t">{calls.slice(FIRST_CALLS).map(callRow)}</ul>
+                            </details>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col gap-2 rounded-xl bg-[#e8f6ec]/60 px-3 py-2.5" data-testid="whatsapp-work">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-sm font-semibold">{d.workChats}</p>
+                        <p className="ltr-nums text-2xl font-semibold">{n(w?.chats ?? 0)}</p>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{split(w?.crm_only ?? 0, w?.phone_only ?? 0, w?.both_ways ?? 0)}</p>
+                      <div className="grid grid-cols-2 gap-2 text-center">
+                        <div className="rounded-lg bg-card/70 p-2">
+                          <p className="text-xs text-muted-foreground">{d.reachNew}</p>
+                          <p className="ltr-nums text-lg font-semibold text-emerald-700">{n(w?.new_chats ?? 0)}</p>
+                          <p className="text-[11px] leading-tight text-muted-foreground">{split(w?.new_crm_only ?? 0, w?.new_phone_only ?? 0, w?.new_both ?? 0)}</p>
+                        </div>
+                        <div className="rounded-lg bg-card/70 p-2">
+                          <p className="text-xs text-muted-foreground">{d.reachFollowUps}</p>
+                          <p className="ltr-nums text-lg font-semibold">{n(w?.follow_ups ?? 0)}</p>
+                          <p className="text-[11px] leading-tight text-muted-foreground">{split(w?.fu_crm_only ?? 0, w?.fu_phone_only ?? 0, w?.fu_both ?? 0)}</p>
+                        </div>
+                      </div>
+                      <dl className="divide-y text-xs">
+                        <div className="flex justify-between gap-2 py-1"><dt className="text-muted-foreground">{d.workMsgsCustomers}</dt><dd className="ltr-nums font-semibold">{n(w?.customer_msgs ?? 0)}</dd></div>
+                        <div className="flex justify-between gap-2 py-1"><dt className="text-muted-foreground">{d.workFirstLast}</dt><dd className="font-semibold">{time(w?.first_at)} – {time(w?.last_at)}</dd></div>
+                      </dl>
+                      {mine.length > 0 && (
+                        <details className="group/chats">
+                          <summary className="flex cursor-pointer list-none items-center justify-center gap-1 rounded-lg border bg-card/70 py-1 text-xs font-medium text-primary hover:bg-card">
+                            {d.chatsDetail} <span className="ltr-nums text-muted-foreground">({n(mine.length)})</span><ChevronDown className="size-3.5 transition group-open/chats:rotate-180" />
+                          </summary>
+                          <ul className="mt-2 max-h-80 divide-y overflow-y-auto rounded-lg bg-card/70 text-xs">
+                            {mine.map((c) => (
+                              <li key={c.conversation_id} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                                <div className="min-w-0">
+                                  <Link href={`/inbox?c=${c.conversation_id}`} prefetch={false} className="block truncate font-medium hover:text-primary hover:underline" dir="auto">{c.customer}</Link>
+                                  <p className="text-muted-foreground">
+                                    <span className={cn("me-1.5 rounded-full px-1.5 py-px font-medium", c.is_new ? "bg-[#e8f6ec] text-emerald-700" : "bg-primary/10 text-primary")}>{c.is_new ? d.badgeNew : d.badgeFollowUp}</span>
+                                    {d.channelSystem} <span className="ltr-nums">{n(c.msgs_crm)}</span> · {d.channelPhone} <span className="ltr-nums">{n(c.msgs_phone)}</span>
+                                  </p>
+                                </div>
+                                <span className="ltr-nums shrink-0 text-muted-foreground">{time(c.last_at)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                      <p className="text-[11px] leading-snug text-muted-foreground">{d.workNote}</p>
+                    </div>
+
+                    <details className="group">
+                      <summary className="flex cursor-pointer list-none items-center justify-center gap-1 rounded-lg border py-1.5 text-sm font-medium text-primary hover:bg-muted/50">
+                        {d.allDetails} <span className="ltr-nums text-xs text-muted-foreground">({fmt(d.actionsCount, { count: n(p.actions) })})</span><ChevronDown className="size-4 transition group-open:rotate-180" />
+                      </summary>
+                      <div className="mt-3 flex flex-col gap-3">
+                        <Group title={d.usage}>
+                          <Fact label={d.firstLastAction} value={<bdi dir={locale === "ar" ? "rtl" : "ltr"}>{time(p.first_action)} – {time(p.last_action)}</bdi>} />
+                          <Fact label={d.newChatsOwned} value={n(p.new_chats)} />
+                        </Group>
+                        <Group title={d.followUp}>
+                          <Fact label={d.notesAndActivities} value={n(p.other_activities)} />
+                          <Fact label={d.statusChanges} value={n(p.status_changes)} />
+                          <Fact label={d.tasksCreatedLabel} value={n(p.tasks_created)} />
+                          <Fact label={d.tasksOverdue} value={n(p.tasks_overdue)} tone={p.tasks_overdue > 0 ? "warn" : undefined} />
+                        </Group>
+                        <Group title={d.sales}>
+                          <Fact label={d.bookingsValue} value={money(p.bookings_amounts)} />
+                          <Fact label={d.paymentsLabel} value={n(p.payments)} />
+                          <Fact label={d.collectedConfirmed} value={money(p.collected_confirmed)} tone="good" />
+                          <Fact label={d.collectedPending} value={money(p.collected_pending)} />
+                        </Group>
+                        <div>
+                          <h4 className="mb-1 text-xs font-semibold text-muted-foreground">{d.timeline}</h4>
+                          {events.length === 0 ? <p className="text-sm text-muted-foreground">{d.noEvents}</p> : (
+                            <ol className="max-h-96 overflow-y-auto border-s-2 border-primary/20 ps-3 text-sm">
+                              {events.map((e, i) => {
+                                const link = href(e);
+                                return (
+                                  <li key={`${e.ts}-${i}`} className="relative py-1.5 before:absolute before:-start-[1.15rem] before:top-3 before:size-2 before:rounded-full before:bg-primary">
+                                    <p className="ltr-nums text-xs text-muted-foreground">{time(e.ts)}</p>
+                                    <p dir="auto">{describe(e)}</p>
+                                    {link ? <Link href={link} className="text-xs text-primary hover:underline" dir="auto">{e.customer ?? d.open}</Link> : e.customer && <span className="text-xs text-muted-foreground">{e.customer}</span>}
+                                  </li>
+                                );
+                              })}
+                            </ol>
+                          )}
+                        </div>
+                      </div>
+                    </details>
                   </div>
-
-                  <div className="flex flex-col gap-2 rounded-xl bg-[#e8f6ec]/60 px-3 py-2.5" data-testid="whatsapp-work">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-sm font-semibold">{d.workChats}</p>
-                      <p className="ltr-nums text-2xl font-semibold">{n(w?.chats ?? 0)}</p>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{split(w?.crm_only ?? 0, w?.phone_only ?? 0, w?.both_ways ?? 0)}</p>
-                    <div className="grid grid-cols-2 gap-2 text-center">
-                      <div className="rounded-lg bg-card/70 p-2">
-                        <p className="text-xs text-muted-foreground">{d.reachNew}</p>
-                        <p className="ltr-nums text-lg font-semibold text-emerald-700">{n(w?.new_chats ?? 0)}</p>
-                        <p className="text-[11px] leading-tight text-muted-foreground">{split(w?.new_crm_only ?? 0, w?.new_phone_only ?? 0, w?.new_both ?? 0)}</p>
-                      </div>
-                      <div className="rounded-lg bg-card/70 p-2">
-                        <p className="text-xs text-muted-foreground">{d.reachFollowUps}</p>
-                        <p className="ltr-nums text-lg font-semibold">{n(w?.follow_ups ?? 0)}</p>
-                        <p className="text-[11px] leading-tight text-muted-foreground">{split(w?.fu_crm_only ?? 0, w?.fu_phone_only ?? 0, w?.fu_both ?? 0)}</p>
-                      </div>
-                    </div>
-                    <dl className="divide-y text-xs">
-                      <div className="flex justify-between gap-2 py-1"><dt className="text-muted-foreground">{d.workMsgsSent}</dt>
-                        <dd className="text-end"><b className="ltr-nums text-sm">{n((w?.msgs_crm ?? 0) + (w?.msgs_phone ?? 0))}</b> <span className="text-muted-foreground">({d.channelSystem} <span className="ltr-nums">{n(w?.msgs_crm ?? 0)}</span> · {d.channelPhone} <span className="ltr-nums">{n(w?.msgs_phone ?? 0)}</span>)</span></dd></div>
-                      <div className="flex justify-between gap-2 py-1"><dt className="text-muted-foreground">{d.workMsgsCustomers}</dt><dd className="ltr-nums font-semibold">{n(w?.customer_msgs ?? 0)}</dd></div>
-                      <div className="flex justify-between gap-2 py-1"><dt className="text-muted-foreground">{d.workFirstLast}</dt><dd className="ltr-nums font-semibold">{time(w?.first_at)} – {time(w?.last_at)}</dd></div>
-                    </dl>
-                    {mine.length > 0 && (
-                      <details className="group/chats">
-                        <summary className="flex cursor-pointer list-none items-center justify-center gap-1 rounded-lg border bg-card/70 py-1 text-xs font-medium text-primary hover:bg-card">
-                          {d.chatsDetail} <span className="ltr-nums text-muted-foreground">({n(mine.length)})</span><ChevronDown className="size-3.5 transition group-open/chats:rotate-180" />
-                        </summary>
-                        <ul className="mt-2 max-h-80 divide-y overflow-y-auto rounded-lg bg-card/70 text-xs">
-                          {mine.map((c) => (
-                            <li key={c.conversation_id} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-                              <div className="min-w-0">
-                                <Link href={`/inbox?c=${c.conversation_id}`} prefetch={false} className="block truncate font-medium hover:text-primary hover:underline" dir="auto">{c.customer}</Link>
-                                <p className="text-muted-foreground">
-                                  <span className={cn("me-1.5 rounded-full px-1.5 py-px font-medium", c.is_new ? "bg-[#e8f6ec] text-emerald-700" : "bg-primary/10 text-primary")}>{c.is_new ? d.badgeNew : d.badgeFollowUp}</span>
-                                  {d.channelSystem} <span className="ltr-nums">{n(c.msgs_crm)}</span> · {d.channelPhone} <span className="ltr-nums">{n(c.msgs_phone)}</span>
-                                </p>
-                              </div>
-                              <span className="ltr-nums shrink-0 text-muted-foreground">{time(c.last_at)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                    <p className="text-[11px] leading-snug text-muted-foreground">{d.workNote}</p>
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-2 text-center">
-                    {([[d.customersWrote, n(p.customers_wrote), ""], [d.customersReplied, n(p.customers_replied), p.customers_replied > 0 ? "text-emerald-700" : ""],
-                      [d.customersWaiting, n(p.customers_waiting), p.customers_waiting > 0 ? "text-amber-800" : ""], [d.avgReply, dur(p.avg_reply_seconds), ""]] as const).map(([label, value, tone]) => (
-                      <div key={label} className="flex flex-col justify-between gap-1">
-                        <p className="text-xs leading-tight text-muted-foreground">{label}</p>
-                        <p className={cn("ltr-nums text-lg font-semibold leading-none", tone)}>{value}</p>
-                      </div>
-                    ))}
-                  </div>
-
-                  {(hasMoney(p.collected_confirmed) || hasMoney(p.collected_pending) || p.bookings > 0) && (
-                    <div className="flex flex-wrap justify-between gap-2 border-t pt-2 text-sm">
-                      <span className="text-muted-foreground">{d.bookings} <b className="ltr-nums text-foreground">{n(p.bookings)}</b></span>
-                      <span className="text-muted-foreground">{d.collected} <b className="ltr-nums text-emerald-700">{money(p.collected_confirmed)}</b></span>
-                    </div>
-                  )}
-
-                  <details className="group">
-                    <summary className="flex cursor-pointer list-none items-center justify-center gap-1 rounded-lg border py-1.5 text-sm font-medium text-primary hover:bg-muted/50">
-                      {d.allDetails} <span className="ltr-nums text-xs text-muted-foreground">({fmt(d.actionsCount, { count: n(p.actions) })})</span><ChevronDown className="size-4 transition group-open:rotate-180" />
-                    </summary>
-                    <div className="mt-3 flex flex-col gap-3">
-                      <Group title={d.usage}>
-                        <Fact label={d.sessions} value={p.sessions == null ? "—" : n(p.sessions)} />
-                        <Fact label={d.firstLastAction} value={<>{time(p.first_action)} – {time(p.last_action)}</>} />
-                      </Group>
-                      <Group title={d.whatsapp}>
-                        <Fact label={d.newChatsOwned} value={n(p.new_chats)} />
-                        <Fact label={d.leadsReceived} value={n(p.leads_received)} />
-                        <Fact label={d.messagesSent} value={n(p.messages_sent)} />
-                        <Fact label={d.medianReply} value={dur(p.median_reply_seconds)} />
-                      </Group>
-                      <Group title={d.followUp}>
-                        <Fact label={d.calls} value={n(p.calls)} />
-                        <Fact label={d.notesAndActivities} value={n(p.other_activities)} />
-                        <Fact label={d.statusChanges} value={n(p.status_changes)} />
-                        <Fact label={d.becameInterested} value={n(p.interested)} />
-                        <Fact label={d.tasksCreatedLabel} value={n(p.tasks_created)} />
-                        <Fact label={d.tasksDone} value={n(p.tasks_completed)} />
-                        <Fact label={d.tasksOverdue} value={n(p.tasks_overdue)} tone={p.tasks_overdue > 0 ? "warn" : undefined} />
-                      </Group>
-                      <Group title={d.sales}>
-                        <Fact label={d.leadsAdded} value={n(p.leads_created)} />
-                        <Fact label={d.bookings} value={n(p.bookings)} />
-                        <Fact label={d.bookingsValue} value={money(p.bookings_amounts)} />
-                        <Fact label={d.collectedConfirmed} value={money(p.collected_confirmed)} tone="good" />
-                        <Fact label={d.collectedPending} value={money(p.collected_pending)} />
-                      </Group>
-                      <div>
-                        <h4 className="mb-1 text-xs font-semibold text-muted-foreground">{d.timeline}</h4>
-                        {events.length === 0 ? <p className="text-sm text-muted-foreground">{d.noEvents}</p> : (
-                          <ol className="max-h-96 overflow-y-auto border-s-2 border-primary/20 ps-3 text-sm">
-                            {events.map((e, i) => {
-                              const link = href(e);
-                              return (
-                                <li key={`${e.ts}-${i}`} className="relative py-1.5 before:absolute before:-start-[1.15rem] before:top-3 before:size-2 before:rounded-full before:bg-primary">
-                                  <p className="ltr-nums text-xs text-muted-foreground">{time(e.ts)}</p>
-                                  <p dir="auto">{describe(e)}</p>
-                                  {link ? <Link href={link} className="text-xs text-primary hover:underline" dir="auto">{e.customer ?? d.open}</Link> : e.customer && <span className="text-xs text-muted-foreground">{e.customer}</span>}
-                                </li>
-                              );
-                            })}
-                          </ol>
-                        )}
-                      </div>
-                    </div>
-                  </details>
                 </article>
               );
             })}

@@ -73,7 +73,10 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
   const intl = locale === "ar" ? "ar-u-nu-latn" : "en-GB-u-nu-latn";
   const moneyLines = (m: Money) => {
     const e = Object.entries(m).filter(([, v]) => v !== 0);
-    return e.length === 0 ? null : e.map(([cur, amt]) => <span key={cur} className="block whitespace-nowrap">{formatCurrency(amt, cur, locale)}</span>);
+    // whole amounts without ".00" ("9,500 ج.م." not "9,500.00"): the decimals made thousands read like "9.5"
+    return e.length === 0 ? null : e.map(([cur, amt]) => <span key={cur} className="block whitespace-nowrap">{Number.isInteger(amt)
+      ? new Intl.NumberFormat(locale === "ar" ? "ar-u-nu-latn" : "en-u-nu-latn", { style: "currency", currency: cur, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amt)
+      : formatCurrency(amt, cur, locale)}</span>);
   };
   const weekday = new Intl.DateTimeFormat(intl, { weekday: "long", timeZone: "UTC" });
   /** "2026-12-20" → "20/12" (kept left to right so it never mixes with the Arabic around it) */
@@ -105,6 +108,8 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
     <div className="flex flex-col gap-6 print:gap-0" data-testid={testId}>
       {[...people].map(([key, p], idx) => {
         const real = key !== "none";
+        // replies sent and inside / outside the shift exist only for people with a shift: without one they are not 0, they are unknown
+        const shifted = real && p.days.some((d) => shiftOf.has(`${key}|${d.day}`));
         const mine = real ? (callsOf.get(key) ?? []) : [];
         let working = 0, absent = 0, inn = 0, out = 0, replies = 0, replySum = 0, replyTurns = 0;
         const tot = { calls: 0, opened: 0, replied: 0, answered: 0, waiting: 0, leads: 0, interested: 0, bookings: 0, payments: 0 };
@@ -209,7 +214,7 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 print:grid-cols-4">
                   {real && <Kpi label={sx.callsLogged} value={n(tot.calls)} />}
                   <Kpi label={sx.chatsOpened} value={n(tot.opened)} />
-                  {real && <Kpi label={sx.repliesSent} value={n(replies)} />}
+                  {shifted && <Kpi label={sx.repliesSent} value={n(replies)} />}
                   {real && <Kpi label={sx.avgReply} value={dur(avgReply)} />}
                   {real && <Kpi label={sx.chatsReplied} value={n(tot.replied)} />}
                   {real && <Kpi label={sx.answered} value={n(tot.answered)} />}
@@ -218,7 +223,7 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
                   {real && <Kpi label={sx.interested} value={n(tot.interested)} tone={tot.interested > 0 ? "good" : undefined} />}
                   {real && <Kpi label={sx.bookingsCount} value={n(tot.bookings)} sub={moneyLines(bookMoney)} />}
                   {real && <Kpi label={sx.paymentsCount} value={n(tot.payments)} sub={moneyLines(payMoney)} />}
-                  {real && inn + out > 0 && <Kpi label={`${sx.inShift} / ${sx.outShift}`} value={<bdi dir={locale === "ar" ? "rtl" : "ltr"}>{n(inn)} <span className="text-sm font-normal text-muted-foreground">/</span> <span className={out > 0 ? "text-amber-700" : undefined}>{n(out)}</span></bdi>} />}
+                  {shifted && inn + out > 0 && <Kpi label={`${sx.inShift} / ${sx.outShift}`} value={<bdi dir={locale === "ar" ? "rtl" : "ltr"}>{n(inn)} <span className="text-sm font-normal text-muted-foreground">/</span> <span className={out > 0 ? "text-amber-700" : undefined}>{n(out)}</span></bdi>} />}
                 </div>
               </div>
 
@@ -233,7 +238,7 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
                           <th className="px-2 py-1.5 text-start font-medium">{sx.colDay}</th>
                           <th className={th}>{sx.callsLogged}</th>
                           <th className={th}>{sx.chatsOpened}</th>
-                          <th className={th}>{sx.repliesSent}</th>
+                          {shifted && <th className={th}>{sx.repliesSent}</th>}
                           <th className={th}>{sx.avgReply}</th>
                           <th className={th}>{sx.waiting}</th>
                           <th className={th}>{sx.leads}</th>
@@ -255,7 +260,7 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
                               </td>
                               <td className={cn(td, "font-semibold")}>{n(d.calls_logged)}</td>
                               <td className={td}>{n(d.chats_opened)}</td>
-                              <td className={td}>{n((s?.replies_in ?? 0) + (s?.replies_out ?? 0))}</td>
+                              {shifted && <td className={td}>{n((s?.replies_in ?? 0) + (s?.replies_out ?? 0))}</td>}
                               <td className={td}>{dur(d.avg_reply_seconds)}</td>
                               <td className={cn(td, d.turns_waiting > 0 && "font-medium text-amber-700")}>{n(d.turns_waiting)}</td>
                               <td className={td}>{n(d.leads_created)}</td>
@@ -271,7 +276,7 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
                           <td className="px-2 py-1.5 text-start">{sx.totalRow}</td>
                           <td className={td}>{n(tot.calls)}</td>
                           <td className={td}>{n(tot.opened)}</td>
-                          <td className={td}>{n(replies)}</td>
+                          {shifted && <td className={td}>{n(replies)}</td>}
                           <td className={td}>{dur(avgReply)}</td>
                           <td className={td}>{n(tot.waiting)}</td>
                           <td className={td}>{n(tot.leads)}</td>
@@ -320,6 +325,15 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
           </section>
         );
       })}
+      <details className="rounded-xl border bg-card px-4 py-3 text-sm print:hidden" data-testid="report-glossary">
+        <summary className="cursor-pointer font-medium text-primary">{sx.glossaryTitle}</summary>
+        <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+          {sx.glossary.map(([term, meaning]) => (
+            <div key={term}><dt className="font-medium">{term}</dt><dd className="text-muted-foreground">{meaning}</dd></div>
+          ))}
+        </dl>
+        <p className="mt-3 text-xs text-muted-foreground">{sx.glossaryNote}</p>
+      </details>
     </div>
   );
 }
