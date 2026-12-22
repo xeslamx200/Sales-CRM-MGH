@@ -3,7 +3,7 @@ import { CalendarCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, FileDown,
 import { Button } from "@/components/ui/button";
 import { formatCurrency, formatDuration, formatNumber } from "@/lib/format.ts";
 import { fmt } from "@/i18n";
-import { asCallOutcome, type CallOutcome } from "@/lib/calls.ts";
+import { asCallOutcome, CALL_OUTCOME_TONE as OUTCOME_TONE } from "@/lib/calls.ts";
 import type { CallLogRow } from "@/server/data/call-log";
 import { cn } from "@/lib/utils";
 import type { Dictionary, Locale } from "@/i18n";
@@ -45,14 +45,6 @@ export type DailyExtras = {
 const panel = "rounded-2xl bg-card shadow-[0_1px_2px_rgba(11,31,68,0.06),0_4px_16px_rgba(11,31,68,0.04)] ring-1 ring-foreground/5";
 const FIRST_WAITING = 8;
 const FIRST_CALLS = 4;
-const OUTCOME_TONE: Record<CallOutcome, string> = {
-  interested: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  answered: "border-sky-200 bg-sky-50 text-sky-800",
-  call_back: "border-sky-200 bg-sky-50 text-sky-800",
-  no_answer: "border-border bg-muted text-muted-foreground",
-  busy: "border-border bg-muted text-muted-foreground",
-  wrong_number: "border-border bg-muted text-muted-foreground",
-};
 
 function shift(day: string, delta: number): string {
   return new Date(Date.parse(`${day}T12:00:00Z`) + delta * 86_400_000).toISOString().slice(0, 10);

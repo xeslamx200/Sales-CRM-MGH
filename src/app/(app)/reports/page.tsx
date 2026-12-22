@@ -19,6 +19,7 @@ import { WorkshopKpiTiles } from "@/components/reports/workshop-kpis";
 import { getCompanyUiSettings } from "@/server/company-settings";
 import { getBranding, logoUrl } from "@/server/branding";
 import { CALL_LOG_LIMIT, loadCallLog } from "@/server/data/call-log";
+import { CALL_OUTCOMES } from "@/lib/calls.ts";
 import { ShiftDialog, type ShiftPerson } from "@/components/reports/shift-dialog";
 import { getViewer, isAdminOf, isManagerOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
@@ -209,6 +210,8 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
     const dayRows = day.data ?? [];
     const pq = new URLSearchParams({ period: period.preset, from: period.from, to: period.to });
     if (userId) pq.set("user", userId);
+    const callOutcome = oneOf(sp, "outcome", CALL_OUTCOMES);
+    if (callOutcome) pq.set("outcome", callOutcome);
     const printHref = `/daily-report?${pq.toString()}`;
     const sx = t.shifts;
     const hm = (v: string | null) => (v ? v.slice(0, 5) : "—");
@@ -231,7 +234,8 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
             <div className="grid gap-3 p-4">
               <p className="text-sm text-muted-foreground">{sx.dailyHint}</p>
               <EmployeeDayCards rows={dayRows} shiftRows={rep.data ?? []} shiftLabels={shiftLabels} t={t} locale={locale} testId="shift-daily"
-                calls={calls.rows} callsTruncated={calls.truncated ? CALL_LOG_LIMIT : null} tz={tz} period={period} company={{ name: company.name, logo }} />
+                calls={calls.rows} callsTruncated={calls.truncated ? CALL_LOG_LIMIT : null} tz={tz} period={period} company={{ name: company.name, logo }}
+                outcome={callOutcome} outcomeHref={(o) => { const q = new URLSearchParams(Object.entries(sp).filter(([k, v]) => typeof v === "string" && k !== "outcome") as [string, string][]); if (o) q.set("outcome", o); return `/reports?${q.toString()}`; }} />
             </div>
           </Section>
         )}

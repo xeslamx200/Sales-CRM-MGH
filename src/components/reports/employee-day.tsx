@@ -1,5 +1,6 @@
 import { formatCurrency, formatDuration, formatNumber, formatPercent } from "@/lib/format.ts";
-import { asCallOutcome, CALL_OUTCOMES, type CallOutcome } from "@/lib/calls.ts";
+import { asCallOutcome, CALL_OUTCOME_TONE as OUTCOME_TONE, CALL_OUTCOMES, type CallOutcome } from "@/lib/calls.ts";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { fmt, type Dictionary, type Locale } from "@/i18n";
 import type { Database } from "@/types/database";
@@ -26,6 +27,9 @@ type Props = {
   tz: string;
   period: { from: string; to: string };
   company: { name: string; logo: { src: string; plate: boolean } };
+  /** show only the calls with this outcome (the outcome chips become links that set it) */
+  outcome?: CallOutcome | null;
+  outcomeHref?: (o: CallOutcome | null) => string;
 };
 
 type Money = Record<string, number>;
@@ -34,14 +38,6 @@ const addMoney = (acc: Money, j: unknown) => {
   return acc;
 };
 
-const OUTCOME_TONE: Record<CallOutcome, string> = {
-  interested: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  answered: "border-sky-200 bg-sky-50 text-sky-800",
-  call_back: "border-sky-200 bg-sky-50 text-sky-800",
-  no_answer: "border-border bg-muted text-muted-foreground",
-  busy: "border-border bg-muted text-muted-foreground",
-  wrong_number: "border-border bg-muted text-muted-foreground",
-};
 
 function Kpi({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "warn" | "good" }) {
   return (
@@ -67,7 +63,7 @@ function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: 
  * (WhatsApp chats and replies, reply speed, calls, leads, interested customers, bookings and payments with their totals per currency).
  * Money is never added across currencies. Printed, each employee starts a new page under the company's letterhead.
  */
-export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, testId, print, calls = [], callsTruncated, tz, period, company }: Props) {
+export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, testId, print, calls = [], callsTruncated, tz, period, company, outcome = null, outcomeHref }: Props) {
   const sx = t.shifts;
   const n = (v: number) => formatNumber(v, locale);
   const intl = locale === "ar" ? "ar-u-nu-latn" : "en-GB-u-nu-latn";
@@ -136,7 +132,8 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
         const th = "px-1.5 py-1.5 text-center align-bottom text-[11px] font-medium leading-tight";
         const td = "px-1.5 py-1.5 text-center tabular-nums";
 
-        const callTable = mine.length === 0 ? <p className="text-sm text-muted-foreground">{sx.noCalls}</p> : (
+        const listed = outcome ? mine.filter((c) => c.outcome === outcome) : mine;
+        const callTable = listed.length === 0 ? <p className="text-sm text-muted-foreground">{outcome ? t.calls.noneForOutcome : sx.noCalls}</p> : (
           <div className="overflow-x-auto rounded-lg border print:overflow-visible">
             <table className="w-full text-xs" data-testid="report-calls">
               <thead className="bg-muted/60 text-muted-foreground">
@@ -148,7 +145,7 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {mine.map((c) => {
+                {listed.map((c) => {
                   const o = asCallOutcome(c.outcome);
                   const when = new Date(c.occurredAt);
                   return (
@@ -294,18 +291,25 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
               {real && (
                 <div>
                   <SectionTitle aside={mine.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {[...CALL_OUTCOMES, "other"].filter((o) => outcomes.has(o)).map((o) => (
-                        <span key={o} className={cn("rounded-full border px-2 py-0.5 text-[11px]", o === "other" ? "border-border" : OUTCOME_TONE[o as CallOutcome])}>
-                          {o === "other" ? "—" : t.calls.outcomes[o as CallOutcome]} <b className="ltr-nums">{n(outcomes.get(o)!)}</b>
-                        </span>
-                      ))}
+                    <div className="flex flex-wrap gap-1.5" data-testid="report-call-filter">
+                      {outcomeHref && !print && (
+                        <Link href={outcomeHref(null)} scroll={false} className={cn("rounded-full border px-2 py-0.5 text-[11px]", outcome === null ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}>
+                          {t.calls.all} <b className="ltr-nums">{n(mine.length)}</b>
+                        </Link>
+                      )}
+                      {[...CALL_OUTCOMES, "other"].filter((o) => outcomes.has(o) || o === outcome).map((o) => {
+                        const label = <>{o === "other" ? "—" : t.calls.outcomes[o as CallOutcome]} <b className="ltr-nums">{n(outcomes.get(o) ?? 0)}</b></>;
+                        const cls = cn("rounded-full border px-2 py-0.5 text-[11px]", o === outcome ? "border-primary bg-primary text-primary-foreground" : o === "other" ? "border-border" : OUTCOME_TONE[o as CallOutcome]);
+                        return outcomeHref && !print && o !== "other"
+                          ? <Link key={o} href={outcomeHref(o as CallOutcome)} scroll={false} className={cn(cls, "hover:opacity-80")}>{label}</Link>
+                          : <span key={o} className={cls}>{label}</span>;
+                      })}
                     </div>
                   )}>
                     {sx.callLog} <span className="ltr-nums text-xs font-normal text-muted-foreground">({n(mine.length)} {sx.callsCount})</span>
                   </SectionTitle>
                   {print || mine.length === 0 ? callTable : (
-                    <details className="group">
+                    <details className="group" open={outcome !== null}>
                       <summary className="cursor-pointer select-none text-sm text-primary hover:underline">{sx.showCalls}</summary>
                       <div className="mt-2">{callTable}</div>
                     </details>

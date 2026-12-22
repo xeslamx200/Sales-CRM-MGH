@@ -6,7 +6,8 @@ import { createClient } from "@/server/supabase/server";
 import { reportPeriod } from "@/server/reports";
 import { getBranding, logoUrl } from "@/server/branding";
 import { CALL_LOG_LIMIT, loadCallLog } from "@/server/data/call-log";
-import { uuid, type SP } from "@/lib/search-params";
+import { oneOf, uuid, type SP } from "@/lib/search-params";
+import { CALL_OUTCOMES } from "@/lib/calls.ts";
 
 /** Printable employee report (the browser's "Save as PDF" turns it into a PDF file): one page per employee under the company's letterhead. */
 export default async function DailyReportPrintPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -47,7 +48,8 @@ export default async function DailyReportPrintPage({ searchParams }: { searchPar
       </div>
       {rows.length === 0 ? <EmptyState title={sx.noData} /> : (
         <EmployeeDayCards rows={rows} shiftRows={rep.data ?? []} shiftLabels={shiftLabels} t={t} locale={locale} testId="daily-print" print
-          calls={calls.rows} callsTruncated={calls.truncated ? CALL_LOG_LIMIT : null} tz={tz} period={period} company={{ name: company.name, logo }} />
+          calls={calls.rows} callsTruncated={calls.truncated ? CALL_LOG_LIMIT : null} tz={tz} period={period} company={{ name: company.name, logo }}
+          outcome={oneOf(sp, "outcome", CALL_OUTCOMES)} />
       )}
       <p className="text-[11px] text-muted-foreground">{sx.dailyNote}</p>
     </div>
