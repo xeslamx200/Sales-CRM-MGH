@@ -31,7 +31,7 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
   const isTeam = (await softwareTeamCompanyIds(viewer)).includes(p.company_id);
   const [del, files, people, mt] = await Promise.all([
     supabase.from("software_deliverables").select("id, stage, title, is_delivered, delivered_at, note, sort_order").eq("project_id", id).order("sort_order"),
-    isTeam ? supabase.from("software_files").select("id, kind, deliverable_id, title, storage_path, url, mime_type, size").eq("project_id", id).order("created_at") : Promise.resolve({ data: [] as { id: string; kind: string; deliverable_id: string | null; title: string; url: string | null; mime_type: string | null; size: number | null }[] }),
+    supabase.from("software_files").select("id, kind, deliverable_id, title, storage_path, url, mime_type, size").eq("project_id", id).order("created_at"),
     companyPeople([p.company_id]),
     supabase.from("software_meetings").select("id, starts_at, client_tz, title, note, status").eq("project_id", id).order("starts_at"),
   ]);
@@ -91,7 +91,7 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
             )}
           </Section>
           <Section title={t.software.meetings}><MeetingsPanel projectId={p.id} meetings={meetings} /></Section>
-          {isTeam && <Section title={t.software.files}><FilesPanel projectId={p.id} files={fileRows} stageItems={stageItems} /></Section>}
+          <Section title={t.software.files}><FilesPanel projectId={p.id} files={fileRows} stageItems={stageItems} readOnly={!isTeam} /></Section>
         </div>
         <Section title={`${t.software.deliverables} — ${fmt(t.software.deliveredCount, { delivered: total.delivered, total: total.total })} (${formatNumber(total.percent, locale)}%)`}>
           <DeliverablesPanel projectId={p.id} items={items} dateLabel={dateLabel} readOnly={!isTeam} files={fileRows} />

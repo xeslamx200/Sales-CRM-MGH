@@ -45,7 +45,7 @@ select tests.throws($q$select public.add_software_file((select p from r), null, 
 select tests.login('admin_a');
 select public.add_software_file((select p from r), null, 'spec', 'Admin spec', null, 'https://a.test/spec', null, null);
 select tests.login('agent_a1');
-select tests.eq((select count(*) from public.software_files), 0::bigint, 'a salesperson sees no files at all');
+select tests.eq((select count(*) from public.software_files), 1::bigint, 'a salesperson sees and can download the files (migration 1043)');
 select tests.login('admin_a');
 select public.set_software_member(tests.ref('alpha'), tests.uid('agent_a1'), true, true);
 select tests.login('agent_a1');

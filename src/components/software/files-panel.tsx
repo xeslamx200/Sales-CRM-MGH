@@ -20,7 +20,7 @@ export type FileRow = { id: string; kind: SoftwareFileKind; stage: SoftwareStage
 const sizeLabel = (n: number | null) => (n == null ? "" : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** Proposal, documentation, spec and other files of the project: uploaded to private storage, or a link. */
-export function FilesPanel({ projectId, files, stageItems }: { projectId: string; files: FileRow[]; stageItems: Record<string, string> }) {
+export function FilesPanel({ projectId, files, stageItems, readOnly = false }: { projectId: string; files: FileRow[]; stageItems: Record<string, string>; readOnly?: boolean }) {
   const { t, locale } = useI18n();
   const router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
@@ -57,7 +57,7 @@ export function FilesPanel({ projectId, files, stageItems }: { projectId: string
 
   return (
     <div className="flex flex-col gap-3" data-testid="software-files">
-      <p className="text-xs text-muted-foreground">{t.software.filesHint}</p>
+      {!readOnly && <p className="text-xs text-muted-foreground">{t.software.filesHint}</p>}
       {files.length === 0 ? <p className="text-sm text-muted-foreground">{t.software.noFiles}</p> : (
         <ul className="divide-y rounded-lg border">
           {files.map((f) => (
@@ -69,7 +69,7 @@ export function FilesPanel({ projectId, files, stageItems }: { projectId: string
               <Button asChild size="sm" variant="outline">
                 <a href={`/api/software/files/${f.id}`} target="_blank" rel="noopener noreferrer"><ExternalLink />{t.software.open}</a>
               </Button>
-              <ConfirmDialog
+              {!readOnly && <ConfirmDialog
                 trigger={<Button size="icon-sm" variant="ghost" aria-label={t.software.removeFile} title={t.software.removeFile}><Trash2 /></Button>}
                 title={t.software.removeFileTitle}
                 description={`«${f.title}» — ${t.software.removeFileBody}`}
@@ -77,12 +77,12 @@ export function FilesPanel({ projectId, files, stageItems }: { projectId: string
                 destructive
                 onConfirm={() => deleteSoftwareFile({ id: f.id, projectId })}
                 successMessage={t.common.saved}
-              />
+              />}
             </li>
           ))}
         </ul>
       )}
-      <div className="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-[220px_1fr]">
+      {!readOnly && <div className="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-[220px_1fr]">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="sw-kind">{t.software.fileKind}</Label>
           <Select value={stage} onValueChange={(v) => setStage(v as SoftwareStage)}>
@@ -104,7 +104,7 @@ export function FilesPanel({ projectId, files, stageItems }: { projectId: string
             <Button disabled={busy || pending} onClick={() => picker.current?.click()}>{busy ? <Loader2 className="animate-spin" /> : <Upload />}{t.software.addFile}</Button>
           </div>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

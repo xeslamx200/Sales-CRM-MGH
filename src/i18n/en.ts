@@ -1765,7 +1765,7 @@ export const en: Dictionary = {
     accessHint: "Company admins always see it. Choose who else can open and work in it: the software team and the sales people on this line.",
     roleTeam: "Software team",
     roleSales: "Sales",
-    roleHint: "Software team: uploads, sees and downloads the files and marks what was delivered. Sales: add and edit the client details and follow the progress only; they never see the files.",
+    roleHint: "Software team: uploads, sees and downloads the files and marks what was delivered. Sales: add and edit the client details, follow the progress, and see and download the files without uploading or removing any.",
     roleLabel: "Type",
     crmTeam: "Software team (from the teams)",
     crmTeamHint: "Pick one of the company's teams: its leader and members get into the section automatically as software team, without adding them one by one.",
