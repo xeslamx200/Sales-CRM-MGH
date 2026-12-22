@@ -5,19 +5,21 @@ import { X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { StatusBadge } from "@/components/app/status-badge";
 import { useI18n } from "@/components/i18n-provider";
 import { setSoftwareMember } from "@/actions/software";
 
-export type MemberCompany = { id: string; name: string; candidates: { id: string; name: string }[]; listed: { id: string; name: string }[] };
+export type MemberCompany = { id: string; name: string; candidates: { id: string; name: string }[]; listed: { id: string; name: string; team: boolean }[] };
 
-/** The owner picks who may open the software section, per company (admins always can; everyone else needs to be listed here). */
+/** The owner picks who may open the software section, per company, and whether each person is on the software team (files, stages) or sales (client details only). */
 export function MembersPanel({ companies }: { companies: MemberCompany[] }) {
   const { t } = useI18n();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [choice, setChoice] = useState<Record<string, string>>({});
-  const set = (companyId: string, userId: string, enabled: boolean) => start(async () => {
-    const res = await setSoftwareMember({ companyId, userId, enabled });
+  const [kind, setKind] = useState<Record<string, "team" | "sales">>({});
+  const set = (companyId: string, userId: string, enabled: boolean, team: boolean) => start(async () => {
+    const res = await setSoftwareMember({ companyId, userId, enabled, team });
     if (!res.ok) { toast.error(res.error); return; }
     setChoice((c) => ({ ...c, [companyId]: "" }));
     router.refresh();
@@ -25,6 +27,7 @@ export function MembersPanel({ companies }: { companies: MemberCompany[] }) {
   return (
     <div className="flex flex-col gap-4" data-testid="software-members">
       <p className="text-xs text-muted-foreground">{t.software.accessHint}</p>
+      <p className="text-xs text-muted-foreground">{t.software.roleHint}</p>
       {companies.map((c) => (
         <div key={c.id} className="flex flex-col gap-2">
           {companies.length > 1 && <h3 className="text-sm font-semibold">{c.name}</h3>}
@@ -33,7 +36,10 @@ export function MembersPanel({ companies }: { companies: MemberCompany[] }) {
               {c.listed.map((p) => (
                 <li key={p.id} className="inline-flex items-center gap-1 rounded-full border bg-muted/40 py-1 ps-3 pe-1 text-sm">
                   <span dir="auto">{p.name}</span>
-                  <Button size="icon-xs" variant="ghost" disabled={pending} aria-label={`${t.software.removePerson}: ${p.name}`} onClick={() => set(c.id, p.id, false)}><X /></Button>
+                  <button type="button" disabled={pending} title={t.software.roleLabel} onClick={() => set(c.id, p.id, true, !p.team)} className="rounded-full">
+                    <StatusBadge tone={p.team ? "primary" : "neutral"}>{p.team ? t.software.roleTeam : t.software.roleSales}</StatusBadge>
+                  </button>
+                  <Button size="icon-xs" variant="ghost" disabled={pending} aria-label={`${t.software.removePerson}: ${p.name}`} onClick={() => set(c.id, p.id, false, false)}><X /></Button>
                 </li>
               ))}
             </ul>
@@ -43,7 +49,14 @@ export function MembersPanel({ companies }: { companies: MemberCompany[] }) {
               <SelectTrigger className="w-64" aria-label={t.software.addPerson}><SelectValue placeholder={t.software.choosePerson} /></SelectTrigger>
               <SelectContent>{c.candidates.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
             </Select>
-            <Button size="sm" disabled={pending || !choice[c.id]} onClick={() => set(c.id, choice[c.id]!, true)}>{t.software.addPerson}</Button>
+            <Select value={kind[c.id] ?? "sales"} onValueChange={(v) => setKind((s) => ({ ...s, [c.id]: v as "team" | "sales" }))}>
+              <SelectTrigger className="w-44" aria-label={t.software.roleLabel}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="team">{t.software.roleTeam}</SelectItem>
+                <SelectItem value="sales">{t.software.roleSales}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button size="sm" disabled={pending || !choice[c.id]} onClick={() => set(c.id, choice[c.id]!, true, (kind[c.id] ?? "sales") === "team")}>{t.software.addPerson}</Button>
           </div>
         </div>
       ))}

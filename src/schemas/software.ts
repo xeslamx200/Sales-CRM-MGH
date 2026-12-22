@@ -31,4 +31,4 @@ export const softwareFileAddSchema = z.object({
   url: z.string().trim().max(1000).nullable(),
   mimeType: z.string().max(120).nullable(),
 });
-export const softwareMemberSchema = z.object({ companyId: z.uuid(), userId: z.uuid(), enabled: z.boolean() });
+export const softwareMemberSchema = z.object({ companyId: z.uuid(), userId: z.uuid(), enabled: z.boolean(), team: z.boolean() });

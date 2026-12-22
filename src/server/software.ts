@@ -4,7 +4,7 @@ import { cache } from "react";
 import { createClient } from "@/server/supabase/server";
 import { createAdminClient } from "@/server/supabase/admin";
 import { AppError, check } from "@/server/action";
-import { isAdminOf, type Viewer } from "@/server/auth/viewer";
+import { getViewer, isAdminOf, type Viewer } from "@/server/auth/viewer";
 import { MEDIA_BUCKET, storageKeyName } from "@/server/whatsapp/media";
 import { normalizeWebsite, SOFTWARE_MAX_UPLOAD, SOFTWARE_UPLOAD_TYPES } from "@/lib/software.ts";
 import type { Json } from "@/types/database";
@@ -14,6 +14,15 @@ export const softwareCompanyIds = cache(async (viewer: Viewer): Promise<string[]
   const real = viewer.companies.filter((c) => !c.isSandbox);
   const ids = new Set(real.filter((c) => isAdminOf(viewer, c.id)).map((c) => c.id));
   const { data } = await (await createClient()).from("software_members").select("company_id").eq("user_id", viewer.id);
+  for (const r of data ?? []) if (real.some((c) => c.id === r.company_id)) ids.add(r.company_id);
+  return [...ids];
+});
+
+/** The companies where this person is on the software team (admins always are): they alone upload, see and download the project files. */
+export const softwareTeamCompanyIds = cache(async (viewer: Viewer): Promise<string[]> => {
+  const real = viewer.companies.filter((c) => !c.isSandbox);
+  const ids = new Set(real.filter((c) => isAdminOf(viewer, c.id)).map((c) => c.id));
+  const { data } = await (await createClient()).from("software_members").select("company_id").eq("user_id", viewer.id).eq("is_team", true);
   for (const r of data ?? []) if (real.some((c) => c.id === r.company_id)) ids.add(r.company_id);
   return [...ids];
 });
@@ -50,7 +59,7 @@ export async function deleteSoftwareProjectServer(id: string): Promise<void> {
 export async function prepareSoftwareUpload(input: { projectId: string; filename: string; mimeType: string; size: number }) {
   const supabase = await createClient();
   const { data: p } = await supabase.from("software_projects").select("id, company_id").eq("id", input.projectId).maybeSingle();
-  if (!p) throw new AppError("auth.forbidden");
+  if (!p || !(await softwareTeamCompanyIds(await getViewer())).includes(p.company_id)) throw new AppError("auth.forbidden");
   if (!SOFTWARE_UPLOAD_TYPES[input.mimeType]) throw new AppError("media.unsupported_type");
   if (input.size <= 0 || input.size > SOFTWARE_MAX_UPLOAD) throw new AppError("media.too_large");
   const path = `software/${p.company_id}/${p.id}/${randomBytes(9).toString("hex")}/${storageKeyName(input.filename)}`;

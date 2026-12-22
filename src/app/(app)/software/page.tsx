@@ -40,7 +40,7 @@ export default async function SoftwarePage() {
       .in("company_id", scope).order("created_at", { ascending: false }).limit(500),
     supabase.from("software_deliverables").select("project_id, is_delivered").in("company_id", scope).limit(20000),
     companyPeople(scope),
-    supabase.from("software_members").select("company_id, user_id").in("company_id", scope),
+    supabase.from("software_members").select("company_id, user_id, is_team").in("company_id", scope),
   ]);
   if (projects.error) throw projects.error;
   const rows = projects.data ?? [];
@@ -60,9 +60,10 @@ export default async function SoftwarePage() {
   }
   const adminCompanies = companies.filter((c) => isAdminOf(viewer, c.id));
   const listedIds = new Set((listed.data ?? []).map((l) => `${l.company_id}:${l.user_id}`));
+  const teamIds = new Set((listed.data ?? []).filter((l) => l.is_team).map((l) => `${l.company_id}:${l.user_id}`));
   const memberCompanies = adminCompanies.map((c) => ({
     id: c.id, name: c.name,
-    listed: people.filter((p) => p.companyId === c.id && listedIds.has(`${c.id}:${p.id}`)),
+    listed: people.filter((p) => p.companyId === c.id && listedIds.has(`${c.id}:${p.id}`)).map((p) => ({ id: p.id, name: p.name, team: teamIds.has(`${c.id}:${p.id}`) })),
     candidates: people.filter((p) => p.companyId === c.id && !listedIds.has(`${c.id}:${p.id}`)),
   }));
 

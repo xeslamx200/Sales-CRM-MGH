@@ -59,7 +59,7 @@ export async function deleteSoftwareFile(input: z.input<typeof softwareIdSchema>
 /** The owner (company admin) chooses who may open the section; the database refuses everybody else. */
 export async function setSoftwareMember(input: z.input<typeof softwareMemberSchema>): Promise<ActionResult<null>> {
   return runAction(softwareMemberSchema, input, async (d) => {
-    check(await (await createClient()).rpc("set_software_member", { p_company_id: d.companyId, p_user_id: d.userId, p_enabled: d.enabled }));
+    check(await (await createClient()).rpc("set_software_member", { p_company_id: d.companyId, p_user_id: d.userId, p_enabled: d.enabled, p_team: d.team }));
     refresh();
     return null;
   });

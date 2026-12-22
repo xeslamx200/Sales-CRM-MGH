@@ -10,7 +10,7 @@ import { FilesPanel, type FileRow } from "@/components/software/files-panel";
 import { DeleteProjectButton } from "@/components/software/delete-project-button";
 import { getViewer, isAdminOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
-import { companyPeople, softwareCompanyIds } from "@/server/software";
+import { companyPeople, softwareCompanyIds, softwareTeamCompanyIds } from "@/server/software";
 import { asFileKind, asStage, asStatus, progressOf } from "@/lib/software.ts";
 import { fmt } from "@/i18n";
 import { formatDate, formatNumber } from "@/lib/format.ts";
@@ -27,9 +27,10 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
     .select("id, company_id, client_name, website, staff_count, whatsapp_numbers, instagram_accounts, messenger_pages, other_channels, requirements, status, owner_id, created_at")
     .eq("id", id).maybeSingle();
   if (!p) notFound();
+  const isTeam = (await softwareTeamCompanyIds(viewer)).includes(p.company_id);
   const [del, files, people] = await Promise.all([
     supabase.from("software_deliverables").select("id, stage, title, is_delivered, delivered_at, note, sort_order").eq("project_id", id).order("sort_order"),
-    supabase.from("software_files").select("id, kind, title, storage_path, url, mime_type, size").eq("project_id", id).order("created_at"),
+    isTeam ? supabase.from("software_files").select("id, kind, title, storage_path, url, mime_type, size").eq("project_id", id).order("created_at") : Promise.resolve({ data: [] as { id: string; kind: string; title: string; url: string | null; mime_type: string | null; size: number | null }[] }),
     companyPeople([p.company_id]),
   ]);
   const company = viewer.companies.find((c) => c.id === p.company_id);
@@ -82,10 +83,10 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
               </div>
             )}
           </Section>
-          <Section title={t.software.files}><FilesPanel projectId={p.id} files={fileRows} /></Section>
+          {isTeam && <Section title={t.software.files}><FilesPanel projectId={p.id} files={fileRows} /></Section>}
         </div>
         <Section title={`${t.software.deliverables} — ${fmt(t.software.deliveredCount, { delivered: total.delivered, total: total.total })} (${formatNumber(total.percent, locale)}%)`}>
-          <DeliverablesPanel projectId={p.id} items={items} dateLabel={dateLabel} />
+          <DeliverablesPanel projectId={p.id} items={items} dateLabel={dateLabel} readOnly={!isTeam} />
         </Section>
       </div>
     </>

@@ -1207,14 +1207,14 @@ isOneToOne: false
                   ]
                 },"software_members": {
                   Row: {
-                    "company_id": string,"user_id": string,"granted_by": string | null,"created_at": string
+                    "company_id": string,"user_id": string,"granted_by": string | null,"created_at": string,"is_team": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"user_id": string,"granted_by"?: string | null,"created_at"?: string
+                    "company_id": string,"user_id": string,"granted_by"?: string | null,"created_at"?: string,"is_team"?: boolean
                   }
                   Update: {
-                    "company_id"?: string,"user_id"?: string,"granted_by"?: string | null,"created_at"?: string
+                    "company_id"?: string,"user_id"?: string,"granted_by"?: string | null,"created_at"?: string,"is_team"?: boolean
                   }
                   Relationships: [
                     {
@@ -1912,7 +1912,7 @@ isOneToOne: false
 { Args: { "p_id": string }; Returns: string
                            },
 "set_software_member":
-{ Args: { "p_company_id": string,"p_enabled": boolean,"p_user_id": string }; Returns: undefined
+{ Args: { "p_company_id": string,"p_enabled": boolean,"p_team"?: boolean,"p_user_id": string }; Returns: undefined
                            },
 "save_quick_reply":
 { Args: { "p_attachments": Json,"p_body": string,"p_company_id": string,"p_id": string,"p_is_active": boolean,"p_text_position"?: string,"p_title": string }; Returns: string

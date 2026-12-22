@@ -37,6 +37,19 @@ select public.save_software_project((select p from r), null, '{"status":"in_prog
 select tests.eq((select staff_count from public.software_projects where id = (select p from r)), 40, 'an edit changes the given field');
 select tests.eq((select website from public.software_projects where id = (select p from r)), 'https://acme.test', 'and keeps the others');
 update r set d = (select id from public.software_deliverables where project_id = (select p from r) and stage = 'proposal');
+-- listed as sales (not team): sees the stages read-only, never the files
+select tests.eq((select count(*) from public.software_deliverables where project_id = (select p from r)), 6::bigint, 'a salesperson sees the stages');
+select tests.throws($q$select public.set_software_deliverable((select d from r), true, null)$q$, 'auth.forbidden', 'but cannot mark one delivered');
+select tests.throws($q$select public.add_software_deliverable((select p from r), 'development', 'x')$q$, 'auth.forbidden', 'or add one');
+select tests.throws($q$select public.add_software_file((select p from r), null, 'proposal', 'Link', null, 'https://a.test/x', null, null)$q$, 'auth.forbidden', 'or attach a file or link');
+select tests.login('admin_a');
+select public.add_software_file((select p from r), null, 'spec', 'Admin spec', null, 'https://a.test/spec', null, null);
+select tests.login('agent_a1');
+select tests.eq((select count(*) from public.software_files), 0::bigint, 'a salesperson sees no files at all');
+select tests.login('admin_a');
+select public.set_software_member(tests.ref('alpha'), tests.uid('agent_a1'), true, true);
+select tests.login('agent_a1');
+select tests.eq((select count(*) from public.software_files), 1::bigint, 'a software-team member sees the files');
 select public.set_software_deliverable((select d from r), true, 'sent by email');
 select tests.ok((select is_delivered and delivered_at is not null and delivered_by is not null from public.software_deliverables where id = (select d from r)), 'a stage is marked delivered');
 select public.set_software_deliverable((select d from r), false, null);
@@ -52,7 +65,7 @@ select tests.throws($q$select public.add_software_file((select p from r), null, 
 update r set f = public.add_software_file((select p from r), null, 'proposal', 'Proposal v1',
   'software/' || tests.ref('alpha') || '/' || (select p from r) || '/abc123/proposal.pdf', null, 'application/pdf', 5000);
 select public.add_software_file((select p from r), null, 'spec', 'Spec doc', null, 'https://docs.example.com/spec', null, null);
-select tests.eq((select count(*) from public.software_files where project_id = (select p from r)), 2::bigint, 'a file and a link are attached');
+select tests.eq((select count(*) from public.software_files where project_id = (select p from r)), 3::bigint, 'a file and a link are attached');
 
 -- another company, and an unlisted colleague, see nothing and cannot touch it
 select tests.login('admin_b');
@@ -66,7 +79,7 @@ select tests.eq((select count(*) from public.software_projects), 0::bigint, 'an 
 select tests.login('agent_a1');
 select tests.throws($q$select public.delete_software_project((select p from r))$q$, 'auth.forbidden', 'a listed salesperson cannot delete a project');
 select public.delete_software_file((select f from r));
-select tests.eq((select count(*) from public.software_files), 1::bigint, 'she can remove a file');
+select tests.eq((select count(*) from public.software_files), 2::bigint, 'she can remove a file');
 select tests.login('admin_a');
 select tests.eq(public.delete_software_project((select p from r)), '[]'::jsonb, 'the admin deletes it (no uploads left)');
 select tests.eq((select count(*) from public.software_deliverables), 0::bigint, 'its stages go with it');

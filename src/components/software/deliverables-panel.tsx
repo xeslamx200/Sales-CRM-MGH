@@ -14,7 +14,7 @@ import { SOFTWARE_STAGES, progressOf, type SoftwareStage } from "@/lib/software.
 export type DeliverableRow = { id: string; stage: SoftwareStage; title: string | null; isDelivered: boolean; deliveredAt: string | null; note: string | null };
 
 /** The project's fixed stages and the items under each, each delivered or not; the team can add its own items. */
-export function DeliverablesPanel({ projectId, items, dateLabel }: { projectId: string; items: DeliverableRow[]; dateLabel: Record<string, string> }) {
+export function DeliverablesPanel({ projectId, items, dateLabel, readOnly = false }: { projectId: string; items: DeliverableRow[]; dateLabel: Record<string, string>; readOnly?: boolean }) {
   const { t } = useI18n();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -49,17 +49,17 @@ export function DeliverablesPanel({ projectId, items, dateLabel }: { projectId: 
                   <StatusBadge tone={i.isDelivered ? "success" : "warning"}>{i.isDelivered ? t.software.delivered : t.software.notDelivered}</StatusBadge>
                   <span className="min-w-0 flex-1" dir="auto">{i.title ?? t.software.stages[stage]}</span>
                   {i.isDelivered && i.deliveredAt && <span className="text-xs text-muted-foreground">{fmt(t.software.deliveredOn, { date: dateLabel[i.id] ?? "" })}</span>}
-                  <Button size="sm" variant={i.isDelivered ? "ghost" : "outline"} disabled={pending} onClick={() => toggle(i)}>
+                  {!readOnly && <Button size="sm" variant={i.isDelivered ? "ghost" : "outline"} disabled={pending} onClick={() => toggle(i)}>
                     {i.isDelivered ? <RotateCcw /> : <Check />}{i.isDelivered ? t.software.reopen : t.software.markDelivered}
-                  </Button>
-                  {i.title !== null && (
+                  </Button>}
+                  {!readOnly && i.title !== null && (
                     <Button size="icon-sm" variant="ghost" disabled={pending} aria-label={t.software.removeItem} title={t.software.removeItem}
                       onClick={() => run(() => deleteSoftwareDeliverable({ id: i.id, projectId }))}><Trash2 /></Button>
                   )}
                 </li>
               ))}
             </ul>
-            <div className="border-t px-3 py-2">
+            {!readOnly && <div className="border-t px-3 py-2">
               {draft?.stage === stage ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <Input value={draft.title} onChange={(e) => setDraft({ stage, title: e.target.value })} maxLength={200} dir="auto" autoFocus
@@ -70,7 +70,7 @@ export function DeliverablesPanel({ projectId, items, dateLabel }: { projectId: 
               ) : (
                 <Button size="sm" variant="ghost" onClick={() => setDraft({ stage, title: "" })}><Plus />{t.software.addItem}</Button>
               )}
-            </div>
+            </div>}
           </div>
         );
       })}
