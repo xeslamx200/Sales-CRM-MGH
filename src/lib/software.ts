@@ -28,6 +28,11 @@ export const asStage = (v: unknown): SoftwareStage => (SOFTWARE_STAGES as readon
 export const asStatus = (v: unknown): SoftwareStatus => (SOFTWARE_STATUSES as readonly string[]).includes(v as string) ? (v as SoftwareStatus) : "new";
 export const asFileKind = (v: unknown): SoftwareFileKind => (SOFTWARE_FILE_KINDS as readonly string[]).includes(v as string) ? (v as SoftwareFileKind) : "other";
 
+/** A file chosen under a stage keeps the closest of the four stored kinds (the stage itself is kept through the item it is attached to). */
+export function kindForStage(stage: SoftwareStage): SoftwareFileKind {
+  return stage === "proposal" ? "proposal" : stage === "documentation" ? "documentation" : stage === "design" ? "spec" : "other";
+}
+
 export type Progress = { total: number; delivered: number; remaining: number; percent: number };
 
 /** Delivered versus remaining over a list of items (an empty list is 0%). */

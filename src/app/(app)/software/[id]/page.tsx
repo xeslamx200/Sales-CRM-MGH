@@ -30,14 +30,18 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
   const isTeam = (await softwareTeamCompanyIds(viewer)).includes(p.company_id);
   const [del, files, people] = await Promise.all([
     supabase.from("software_deliverables").select("id, stage, title, is_delivered, delivered_at, note, sort_order").eq("project_id", id).order("sort_order"),
-    isTeam ? supabase.from("software_files").select("id, kind, title, storage_path, url, mime_type, size").eq("project_id", id).order("created_at") : Promise.resolve({ data: [] as { id: string; kind: string; title: string; url: string | null; mime_type: string | null; size: number | null }[] }),
+    isTeam ? supabase.from("software_files").select("id, kind, deliverable_id, title, storage_path, url, mime_type, size").eq("project_id", id).order("created_at") : Promise.resolve({ data: [] as { id: string; kind: string; deliverable_id: string | null; title: string; url: string | null; mime_type: string | null; size: number | null }[] }),
     companyPeople([p.company_id]),
   ]);
   const company = viewer.companies.find((c) => c.id === p.company_id);
   const tz = company?.timezone ?? "UTC";
   const items: DeliverableRow[] = (del.data ?? []).map((d) => ({ id: d.id, stage: asStage(d.stage), title: d.title, isDelivered: d.is_delivered, deliveredAt: d.delivered_at, note: d.note }));
   const dateLabel = Object.fromEntries(items.filter((i) => i.deliveredAt).map((i) => [i.id, formatDate(i.deliveredAt, tz, locale)]));
-  const fileRows: FileRow[] = (files.data ?? []).map((f) => ({ id: f.id, kind: asFileKind(f.kind), title: f.title, isLink: f.url !== null, url: f.url, mimeType: f.mime_type, size: f.size }));
+  const stageOf = new Map(items.map((i) => [i.id, i.stage]));
+  const stageItems: Record<string, string> = {};
+  for (const i of items) if (i.title === null && !stageItems[i.stage]) stageItems[i.stage] = i.id;
+  for (const i of items) if (!stageItems[i.stage]) stageItems[i.stage] = i.id;
+  const fileRows: FileRow[] = (files.data ?? []).map((f) => ({ id: f.id, kind: asFileKind(f.kind), stage: stageOf.get(f.deliverable_id ?? "") ?? null, title: f.title, isLink: f.url !== null, url: f.url, mimeType: f.mime_type, size: f.size }));
   const total = progressOf(items.map((i) => ({ is_delivered: i.isDelivered })));
   const status = asStatus(p.status);
   const owner = people.find((x) => x.id === p.owner_id)?.name ?? null;
@@ -83,10 +87,10 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
               </div>
             )}
           </Section>
-          {isTeam && <Section title={t.software.files}><FilesPanel projectId={p.id} files={fileRows} /></Section>}
+          {isTeam && <Section title={t.software.files}><FilesPanel projectId={p.id} files={fileRows} stageItems={stageItems} /></Section>}
         </div>
         <Section title={`${t.software.deliverables} — ${fmt(t.software.deliveredCount, { delivered: total.delivered, total: total.total })} (${formatNumber(total.percent, locale)}%)`}>
-          <DeliverablesPanel projectId={p.id} items={items} dateLabel={dateLabel} readOnly={!isTeam} />
+          <DeliverablesPanel projectId={p.id} items={items} dateLabel={dateLabel} readOnly={!isTeam} files={fileRows} />
         </Section>
       </div>
     </>

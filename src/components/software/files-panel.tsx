@@ -13,18 +13,18 @@ import { useI18n } from "@/components/i18n-provider";
 import { createBrowserSupabase } from "@/client/supabase";
 import { addSoftwareFile, deleteSoftwareFile, prepareSoftwareUpload } from "@/actions/software";
 import { userMessage } from "@/lib/errors.ts";
-import { SOFTWARE_FILE_KINDS, SOFTWARE_MAX_UPLOAD, SOFTWARE_UPLOAD_TYPES, type SoftwareFileKind } from "@/lib/software.ts";
+import { SOFTWARE_MAX_UPLOAD, SOFTWARE_STAGES, SOFTWARE_UPLOAD_TYPES, kindForStage, type SoftwareFileKind, type SoftwareStage } from "@/lib/software.ts";
 
-export type FileRow = { id: string; kind: SoftwareFileKind; title: string; isLink: boolean; url: string | null; mimeType: string | null; size: number | null };
+export type FileRow = { id: string; kind: SoftwareFileKind; stage: SoftwareStage | null; title: string; isLink: boolean; url: string | null; mimeType: string | null; size: number | null };
 
 const sizeLabel = (n: number | null) => (n == null ? "" : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** Proposal, documentation, spec and other files of the project: uploaded to private storage, or a link. */
-export function FilesPanel({ projectId, files }: { projectId: string; files: FileRow[] }) {
+export function FilesPanel({ projectId, files, stageItems }: { projectId: string; files: FileRow[]; stageItems: Record<string, string> }) {
   const { t, locale } = useI18n();
   const router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
-  const [kind, setKind] = useState<SoftwareFileKind>("proposal");
+  const [stage, setStage] = useState<SoftwareStage>("proposal");
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,12 +46,12 @@ export function FilesPanel({ projectId, files }: { projectId: string; files: Fil
       const storage = (await createBrowserSupabase()).storage.from("whatsapp-media");
       const { error } = await storage.uploadToSignedUrl(prep.data.path, prep.data.token, file, { contentType: file.type });
       if (error) { toast.error(`${t.inbox.uploadFailed} (${error.message})`); return; }
-      const res = await addSoftwareFile({ projectId, deliverableId: null, kind, title: title.trim() || file.name, path: prep.data.path, url: null, mimeType: file.type });
+      const res = await addSoftwareFile({ projectId, deliverableId: stageItems[stage] ?? null, kind: kindForStage(stage), title: title.trim() || file.name, path: prep.data.path, url: null, mimeType: file.type });
       finish(res.ok, res.ok ? undefined : res.error);
     } finally { setBusy(false); }
   };
   const addLink = () => start(async () => {
-    const res = await addSoftwareFile({ projectId, deliverableId: null, kind, title: title.trim() || url, path: null, url, mimeType: null });
+    const res = await addSoftwareFile({ projectId, deliverableId: stageItems[stage] ?? null, kind: kindForStage(stage), title: title.trim() || url, path: null, url, mimeType: null });
     finish(res.ok, res.ok ? undefined : res.error);
   });
 
@@ -63,7 +63,7 @@ export function FilesPanel({ projectId, files }: { projectId: string; files: Fil
           {files.map((f) => (
             <li key={f.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
               {f.isLink ? <Link2 className="size-4 text-primary" /> : <FileText className="size-4 text-primary" />}
-              <StatusBadge tone="info">{t.software.kinds[f.kind]}</StatusBadge>
+              <StatusBadge tone="info">{f.stage ? t.software.stages[f.stage] : t.software.kinds[f.kind]}</StatusBadge>
               <span className="min-w-0 flex-1 truncate" dir="auto" title={f.title}>{f.title}</span>
               {!f.isLink && <bdi dir="ltr" className="text-xs text-muted-foreground tabular-nums">{sizeLabel(f.size)}</bdi>}
               <Button asChild size="sm" variant="outline">
@@ -82,12 +82,12 @@ export function FilesPanel({ projectId, files }: { projectId: string; files: Fil
           ))}
         </ul>
       )}
-      <div className="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-[160px_1fr]">
+      <div className="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-[220px_1fr]">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="sw-kind">{t.software.fileKind}</Label>
-          <Select value={kind} onValueChange={(v) => setKind(v as SoftwareFileKind)}>
+          <Select value={stage} onValueChange={(v) => setStage(v as SoftwareStage)}>
             <SelectTrigger id="sw-kind" className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>{SOFTWARE_FILE_KINDS.map((k) => <SelectItem key={k} value={k}>{t.software.kinds[k]}</SelectItem>)}</SelectContent>
+            <SelectContent>{SOFTWARE_STAGES.map((k) => <SelectItem key={k} value={k}>{t.software.stages[k]}</SelectItem>)}</SelectContent>
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
