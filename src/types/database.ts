@@ -1343,6 +1343,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"mcp_members": {
+                  Row: {
+                    "company_id": string,"user_id": string,"granted_by": string | null,"created_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"user_id": string,"granted_by"?: string | null,"created_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"user_id"?: string,"granted_by"?: string | null,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mcp_members_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"quick_replies": {
                   Row: {
                     "attachments": Json,"body": string,"company_id": string,"created_at": string,"created_by": string | null,"id": string,"is_active": boolean,"text_position": string,"title": string,"updated_at": string,"updated_by": string | null
@@ -1965,6 +1985,9 @@ isOneToOne: false
                            },
 "delete_software_meeting":
 { Args: { "p_id": string }; Returns: undefined
+                           },
+"set_mcp_member":
+{ Args: { "p_company_id": string,"p_enabled": boolean,"p_user_id": string }; Returns: undefined
                            },
 "save_quick_reply":
 { Args: { "p_attachments": Json,"p_body": string,"p_company_id": string,"p_id": string,"p_is_active": boolean,"p_text_position"?: string,"p_title": string }; Returns: string

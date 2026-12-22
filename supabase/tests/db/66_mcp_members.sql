@@ -1,0 +1,22 @@
+-- Claude connector access list (migration 1044): admins list members; each person reads only their own row.
+begin;
+select tests.logout();
+select tests.login('agent_a1');
+select tests.throws($q$select public.set_mcp_member(tests.ref('alpha'), tests.uid('agent_a1'), true)$q$, 'auth.forbidden', 'an agent cannot list himself');
+select tests.login('mgr_a');
+select tests.throws($q$select public.set_mcp_member(tests.ref('alpha'), tests.uid('agent_a1'), true)$q$, 'auth.forbidden', 'a manager cannot list people');
+select tests.login('admin_a');
+select tests.throws($q$insert into public.mcp_members (company_id, user_id) values (tests.ref('alpha'), tests.uid('agent_a1'))$q$, 'permission denied', 'no direct insert');
+select tests.throws($q$select public.set_mcp_member(tests.ref('alpha'), tests.uid('agent_b'), true)$q$, 'software.invalid_member', 'only members of the company');
+select public.set_mcp_member(tests.ref('alpha'), tests.uid('agent_a1'), true);
+select public.set_mcp_member(tests.ref('alpha'), tests.uid('agent_a2'), true);
+select tests.eq((select count(*) from public.mcp_members), 2::bigint, 'the admin sees the list');
+select tests.login('agent_a1');
+select tests.eq((select count(*) from public.mcp_members), 1::bigint, 'a listed person sees only their own row');
+select tests.login('admin_b');
+select tests.eq((select count(*) from public.mcp_members), 0::bigint, 'another company sees nothing');
+select tests.throws($q$select public.set_mcp_member(tests.ref('alpha'), tests.uid('agent_a1'), false)$q$, 'auth.forbidden', 'and cannot remove anyone');
+select tests.login('admin_a');
+select public.set_mcp_member(tests.ref('alpha'), tests.uid('agent_a1'), false);
+select tests.eq((select count(*) from public.mcp_members), 1::bigint, 'removed');
+rollback;
