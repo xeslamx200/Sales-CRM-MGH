@@ -18,7 +18,7 @@ export function Breadcrumbs() {
     reports: t.nav.reports, admin: t.nav.admin, companies: t.nav.companies, settings: t.nav.settings, users: t.nav.users, teams: t.nav.teams,
     whatsapp: t.nav.whatsappNumbers, profile: t.nav.profile, duplicates: t.nav.duplicates, search: t.common.search,
     import: t.common.import, new: t.common.create, system: t.nav.system, pipelines: t.nav.pipelines, offerings: t.nav.offerings, audit: t.nav.audit, hours: t.hours.title,
-    bookings: t.nav.bookings, workshops: t.nav.workshops, "customer-payments": t.nav.customerPayments, payments: t.nav.payments, performance: t.nav.performance, software: t.nav.software,
+    bookings: t.nav.bookings, workshops: t.nav.workshops, "customer-payments": t.nav.customerPayments, payments: t.nav.payments, performance: t.nav.performance, software: t.nav.software, calls: t.nav.calls,
   };
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length === 0) {

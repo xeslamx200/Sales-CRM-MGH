@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge } from "@/components/app/status-badge";
 import { useI18n } from "@/components/i18n-provider";
-import { setSoftwareMember } from "@/actions/software";
+import { setSoftwareMember, setSoftwareTeam } from "@/actions/software";
 
-export type MemberCompany = { id: string; name: string; candidates: { id: string; name: string }[]; listed: { id: string; name: string; team: boolean }[] };
+export type MemberCompany = { id: string; name: string; candidates: { id: string; name: string }[]; listed: { id: string; name: string; team: boolean }[];
+  teams: { id: string; name: string }[]; chosenTeam: string | null; fromTeam: { id: string; name: string }[] };
 
 /** The owner picks who may open the software section, per company, and whether each person is on the software team (files, stages) or sales (client details only). */
 export function MembersPanel({ companies }: { companies: MemberCompany[] }) {
@@ -24,6 +25,11 @@ export function MembersPanel({ companies }: { companies: MemberCompany[] }) {
     setChoice((c) => ({ ...c, [companyId]: "" }));
     router.refresh();
   });
+  const pickTeam = (companyId: string, teamId: string | null) => start(async () => {
+    const res = await setSoftwareTeam({ companyId, teamId });
+    if (!res.ok) { toast.error(res.error); return; }
+    router.refresh();
+  });
   return (
     <div className="flex flex-col gap-4" data-testid="software-members">
       <p className="text-xs text-muted-foreground">{t.software.accessHint}</p>
@@ -31,6 +37,26 @@ export function MembersPanel({ companies }: { companies: MemberCompany[] }) {
       {companies.map((c) => (
         <div key={c.id} className="flex flex-col gap-2">
           {companies.length > 1 && <h3 className="text-sm font-semibold">{c.name}</h3>}
+          <div className="flex flex-col gap-1.5 rounded-lg border bg-muted/30 p-3">
+            <p className="text-sm font-medium">{t.software.crmTeam}</p>
+            <p className="text-xs text-muted-foreground">{t.software.crmTeamHint}</p>
+            <Select value={c.chosenTeam ?? "__none__"} onValueChange={(v) => pickTeam(c.id, v === "__none__" ? null : v)} disabled={pending}>
+              <SelectTrigger className="w-64" aria-label={t.software.crmTeam}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">{t.software.crmTeamNone}</SelectItem>
+                {c.teams.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {c.fromTeam.length > 0 && (
+              <ul className="mt-1 flex flex-wrap gap-2">
+                {c.fromTeam.map((p) => (
+                  <li key={p.id} className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-sm">
+                    <span dir="auto">{p.name}</span><StatusBadge tone="primary">{t.software.roleTeam}</StatusBadge><span className="text-xs text-muted-foreground">{t.software.fromTeam}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           {c.listed.length === 0 ? <p className="text-sm text-muted-foreground">{t.software.noPeople}</p> : (
             <ul className="flex flex-wrap gap-2">
               {c.listed.map((p) => (

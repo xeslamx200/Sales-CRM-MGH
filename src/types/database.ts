@@ -1303,6 +1303,46 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"software_settings": {
+                  Row: {
+                    "company_id": string,"team_id": string | null,"updated_by": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"team_id"?: string | null,"updated_by"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"team_id"?: string | null,"updated_by"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "software_settings_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"software_meetings": {
+                  Row: {
+                    "id": string,"project_id": string,"company_id": string,"starts_at": string,"client_tz": string,"title": string | null,"note": string | null,"status": string,"created_by": string | null,"created_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"project_id": string,"company_id": string,"starts_at": string,"client_tz"?: string,"title"?: string | null,"note"?: string | null,"status"?: string,"created_by"?: string | null,"created_at"?: string
+                  }
+                  Update: {
+                    "id"?: string,"project_id"?: string,"company_id"?: string,"starts_at"?: string,"client_tz"?: string,"title"?: string | null,"note"?: string | null,"status"?: string,"created_by"?: string | null,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "software_meetings_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "software_projects"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"quick_replies": {
                   Row: {
                     "attachments": Json,"body": string,"company_id": string,"created_at": string,"created_by": string | null,"id": string,"is_active": boolean,"text_position": string,"title": string,"updated_at": string,"updated_by": string | null
@@ -1913,6 +1953,18 @@ isOneToOne: false
                            },
 "set_software_member":
 { Args: { "p_company_id": string,"p_enabled": boolean,"p_team"?: boolean,"p_user_id": string }; Returns: undefined
+                           },
+"my_software_companies":
+{ Args: Record<PropertyKey, never>; Returns: { company_id: string; is_team: boolean }[]
+                           },
+"set_software_team":
+{ Args: { "p_company_id": string,"p_team_id": string }; Returns: undefined
+                           },
+"save_software_meeting":
+{ Args: { "p_client_tz": string,"p_id": string,"p_note": string,"p_project_id": string,"p_starts_at": string,"p_status": string,"p_title": string }; Returns: string
+                           },
+"delete_software_meeting":
+{ Args: { "p_id": string }; Returns: undefined
                            },
 "save_quick_reply":
 { Args: { "p_attachments": Json,"p_body": string,"p_company_id": string,"p_id": string,"p_is_active": boolean,"p_text_position"?: string,"p_title": string }; Returns: string

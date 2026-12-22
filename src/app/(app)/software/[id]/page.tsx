@@ -6,12 +6,13 @@ import { PageHeader, Section, DetailList } from "@/components/app/page-header";
 import { StatusBadge } from "@/components/app/status-badge";
 import { ProjectDialog } from "@/components/software/project-dialog";
 import { DeliverablesPanel, type DeliverableRow } from "@/components/software/deliverables-panel";
+import { MeetingsPanel, type MeetingRow } from "@/components/software/meetings-panel";
 import { FilesPanel, type FileRow } from "@/components/software/files-panel";
 import { DeleteProjectButton } from "@/components/software/delete-project-button";
 import { getViewer, isAdminOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { companyPeople, softwareCompanyIds, softwareTeamCompanyIds } from "@/server/software";
-import { asFileKind, asStage, asStatus, progressOf } from "@/lib/software.ts";
+import { asFileKind, asMeetingStatus, asStage, asStatus, progressOf } from "@/lib/software.ts";
 import { fmt } from "@/i18n";
 import { formatDate, formatNumber } from "@/lib/format.ts";
 
@@ -28,11 +29,13 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
     .eq("id", id).maybeSingle();
   if (!p) notFound();
   const isTeam = (await softwareTeamCompanyIds(viewer)).includes(p.company_id);
-  const [del, files, people] = await Promise.all([
+  const [del, files, people, mt] = await Promise.all([
     supabase.from("software_deliverables").select("id, stage, title, is_delivered, delivered_at, note, sort_order").eq("project_id", id).order("sort_order"),
     isTeam ? supabase.from("software_files").select("id, kind, deliverable_id, title, storage_path, url, mime_type, size").eq("project_id", id).order("created_at") : Promise.resolve({ data: [] as { id: string; kind: string; deliverable_id: string | null; title: string; url: string | null; mime_type: string | null; size: number | null }[] }),
     companyPeople([p.company_id]),
+    supabase.from("software_meetings").select("id, starts_at, client_tz, title, note, status").eq("project_id", id).order("starts_at"),
   ]);
+  const meetings: MeetingRow[] = (mt.data ?? []).map((m) => ({ id: m.id, startsAt: m.starts_at, clientTz: m.client_tz, title: m.title, note: m.note, status: asMeetingStatus(m.status) }));
   const company = viewer.companies.find((c) => c.id === p.company_id);
   const tz = company?.timezone ?? "UTC";
   const items: DeliverableRow[] = (del.data ?? []).map((d) => ({ id: d.id, stage: asStage(d.stage), title: d.title, isDelivered: d.is_delivered, deliveredAt: d.delivered_at, note: d.note }));
@@ -87,6 +90,7 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
               </div>
             )}
           </Section>
+          <Section title={t.software.meetings}><MeetingsPanel projectId={p.id} meetings={meetings} /></Section>
           {isTeam && <Section title={t.software.files}><FilesPanel projectId={p.id} files={fileRows} stageItems={stageItems} /></Section>}
         </div>
         <Section title={`${t.software.deliverables} — ${fmt(t.software.deliveredCount, { delivered: total.delivered, total: total.total })} (${formatNumber(total.percent, locale)}%)`}>

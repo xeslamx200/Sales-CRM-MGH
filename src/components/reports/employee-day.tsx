@@ -61,7 +61,7 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
           const s = real ? shiftOf.get(`${key}|${d.day}`) : undefined;
           if (d.working_day) working++;
           const did = (s?.in_shift ?? 0) + (s?.out_of_shift ?? 0);
-          if (d.working_day && did === 0 && d.chats_opened + d.turns_answered + d.leads_created + d.bookings_count + d.payments_count === 0) absent++;
+          if (d.working_day && did === 0 && d.chats_opened + d.turns_answered + d.calls_logged + d.leads_created + d.bookings_count + d.payments_count === 0) absent++;
           inn += s?.in_shift ?? 0; out += s?.out_of_shift ?? 0;
         }
         return (
@@ -81,7 +81,7 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
             <div className="flex flex-col divide-y">
               {p.days.map((d) => {
                 const s = real ? shiftOf.get(`${key}|${d.day}`) : undefined;
-                const nothing = d.chats_opened + d.turns_answered + d.turns_waiting + d.leads_created + d.interested_leads + d.bookings_count + d.payments_count === 0 && (s?.in_shift ?? 0) + (s?.out_of_shift ?? 0) === 0;
+                const nothing = d.chats_opened + d.turns_answered + d.turns_waiting + d.calls_logged + d.leads_created + d.interested_leads + d.bookings_count + d.payments_count === 0 && (s?.in_shift ?? 0) + (s?.out_of_shift ?? 0) === 0;
                 return (
                   <div key={d.day} className="px-4 py-3 print:break-inside-avoid" data-testid="employee-day">
                     <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -98,6 +98,7 @@ export function EmployeeDayCards({ rows, shiftRows, shiftLabels, t, locale, test
                         <Stat label={sx.waiting} tone={d.turns_waiting > 0 ? "warn" : undefined}>{n(d.turns_waiting)}</Stat>
                         {real && <Stat label={sx.avgReply}>{formatDuration(d.avg_reply_seconds, locale)}</Stat>}
                         {real && <Stat label={sx.repliesSent}>{n((s?.replies_in ?? 0) + (s?.replies_out ?? 0))}</Stat>}
+                        {real && <Stat label={sx.callsLogged}>{n(d.calls_logged)}</Stat>}
                         {real && <Stat label={sx.leads}>{n(d.leads_created)}</Stat>}
                         {real && <Stat label={sx.interested} tone={d.interested_leads > 0 ? "good" : undefined}>{n(d.interested_leads)}</Stat>}
                         {real && <Stat label={sx.bookingsCount}>{n(d.bookings_count)}<span className="mt-0.5 block font-normal">{money(d.bookings_amounts)}</span></Stat>}

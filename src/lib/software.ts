@@ -56,3 +56,19 @@ export function normalizeWebsite(raw: string): string | null {
   const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`;
   return /^https?:\/\/[^\s]+$/i.test(withScheme) && withScheme.length <= 300 ? withScheme : null;
 }
+
+/** Time zones offered for a meeting: Egypt (the team's) first, Qatar (the usual client) second. */
+export const MEETING_ZONES: { tz: string; ar: string; en: string }[] = [
+  { tz: "Africa/Cairo", ar: "مصر", en: "Egypt" },
+  { tz: "Asia/Qatar", ar: "قطر", en: "Qatar" },
+  { tz: "Asia/Riyadh", ar: "السعودية", en: "Saudi Arabia" },
+  { tz: "Asia/Dubai", ar: "الإمارات", en: "UAE" },
+  { tz: "Asia/Kuwait", ar: "الكويت", en: "Kuwait" },
+  { tz: "Asia/Bahrain", ar: "البحرين", en: "Bahrain" },
+  { tz: "Asia/Muscat", ar: "عُمان", en: "Oman" },
+  { tz: "Asia/Amman", ar: "الأردن", en: "Jordan" },
+  { tz: "Europe/London", ar: "لندن", en: "London" },
+];
+export const MEETING_STATUSES = ["planned", "done", "canceled"] as const;
+export type MeetingStatus = (typeof MEETING_STATUSES)[number];
+export const asMeetingStatus = (v: unknown): MeetingStatus => (MEETING_STATUSES as readonly string[]).includes(v as string) ? (v as MeetingStatus) : "planned";

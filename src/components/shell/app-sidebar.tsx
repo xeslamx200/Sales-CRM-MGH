@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { Activity, BarChart3, Building2, CheckSquare, Contact, Copy, LayoutDashboard, MessageCircle, MessageSquareText, Bot, BookOpen, Phone, ScrollText, Target, Users, UsersRound, Trophy, Workflow, CalendarCheck, GraduationCap, SlidersHorizontal, Code2 } from "lucide-react";
+import { Activity, BarChart3, Building2, CheckSquare, Contact, Copy, LayoutDashboard, MessageCircle, MessageSquareText, Bot, BookOpen, Phone, ScrollText, Target, Users, UsersRound, Trophy, Workflow, CalendarCheck, GraduationCap, SlidersHorizontal, Code2, PhoneCall } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail, useSidebar,
@@ -58,6 +58,7 @@ export function AppSidebar({ access, unreadInbox, inboxNumbers = [], hiddenHrefs
     { href: "/bookings", label: t.nav.bookings, icon: CalendarCheck },
     { href: "/workshops", label: t.nav.workshops, icon: GraduationCap },
     { href: "/performance", label: t.nav.performance, icon: Trophy },
+    { href: "/calls", label: t.nav.calls, icon: PhoneCall },
     { href: "/tasks", label: t.nav.tasks, icon: CheckSquare },
     { href: "/reports", label: t.nav.reports, icon: BarChart3 },
     ...(access.software ? [{ href: "/software", label: t.nav.software, icon: Code2 }] : []),

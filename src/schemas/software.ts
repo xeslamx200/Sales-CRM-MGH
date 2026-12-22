@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SOFTWARE_FILE_KINDS, SOFTWARE_STAGES, SOFTWARE_STATUSES } from "../lib/software.ts";
+import { MEETING_STATUSES, MEETING_ZONES, SOFTWARE_FILE_KINDS, SOFTWARE_STAGES, SOFTWARE_STATUSES } from "../lib/software.ts";
 
 const count = z.number().int().min(0).max(1000);
 
@@ -32,3 +32,17 @@ export const softwareFileAddSchema = z.object({
   mimeType: z.string().max(120).nullable(),
 });
 export const softwareMemberSchema = z.object({ companyId: z.uuid(), userId: z.uuid(), enabled: z.boolean(), team: z.boolean() });
+
+const zone = z.string().refine((v) => MEETING_ZONES.some((m) => m.tz === v));
+export const softwareMeetingSchema = z.object({
+  id: z.uuid().nullable(),
+  projectId: z.uuid(),
+  /** "YYYY-MM-DDTHH:mm", read in `enteredIn`. */
+  local: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+  enteredIn: zone,
+  clientTz: zone,
+  title: z.string().trim().max(200),
+  note: z.string().trim().max(1000),
+  status: z.enum(MEETING_STATUSES),
+});
+export const softwareTeamSchema = z.object({ companyId: z.uuid(), teamId: z.uuid().nullable() });

@@ -9,10 +9,10 @@ import { ProjectDialog } from "@/components/software/project-dialog";
 import { MembersPanel } from "@/components/software/members-panel";
 import { getViewer, isAdminOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
-import { companyPeople, softwareCompanyIds } from "@/server/software";
+import { companyPeople, softwareCompanyIds, softwareTeamInfo } from "@/server/software";
 import { asStatus, progressOf, type SoftwareStatus } from "@/lib/software.ts";
 import { fmt } from "@/i18n";
-import { formatNumber } from "@/lib/format.ts";
+import { formatDateTime, formatNumber } from "@/lib/format.ts";
 
 export const metadata = { title: "Software" };
 const STATUS_TONE: Record<SoftwareStatus, Tone> = { new: "info", proposal_sent: "primary", in_progress: "warning", delivered: "success", on_hold: "neutral", canceled: "danger" };
@@ -34,14 +34,17 @@ export default async function SoftwarePage() {
   const scope = allowed.filter((id) => viewer.scopeCompanyIds.includes(id));
   const companies = viewer.companies.filter((c) => scope.includes(c.id));
   const supabase = await createClient();
-  const [projects, deliverables, people, listed] = await Promise.all([
+  const [projects, deliverables, people, listed, nextMeetings] = await Promise.all([
     supabase.from("software_projects")
       .select("id, company_id, client_name, website, staff_count, whatsapp_numbers, instagram_accounts, messenger_pages, other_channels, requirements, status, owner_id, created_at")
       .in("company_id", scope).order("created_at", { ascending: false }).limit(500),
     supabase.from("software_deliverables").select("project_id, is_delivered").in("company_id", scope).limit(20000),
     companyPeople(scope),
     supabase.from("software_members").select("company_id, user_id, is_team").in("company_id", scope),
+    supabase.from("software_meetings").select("project_id, starts_at").in("company_id", scope).eq("status", "planned").gte("starts_at", new Date().toISOString()).order("starts_at").limit(2000),
   ]);
+  const nextAt = new Map<string, string>();
+  for (const m of nextMeetings.data ?? []) if (!nextAt.has(m.project_id)) nextAt.set(m.project_id, m.starts_at);
   if (projects.error) throw projects.error;
   const rows = projects.data ?? [];
   const byProject = new Map<string, { is_delivered: boolean }[]>();
@@ -61,10 +64,14 @@ export default async function SoftwarePage() {
   const adminCompanies = companies.filter((c) => isAdminOf(viewer, c.id));
   const listedIds = new Set((listed.data ?? []).map((l) => `${l.company_id}:${l.user_id}`));
   const teamIds = new Set((listed.data ?? []).filter((l) => l.is_team).map((l) => `${l.company_id}:${l.user_id}`));
+  const teamInfo = await softwareTeamInfo(adminCompanies.map((c) => c.id));
   const memberCompanies = adminCompanies.map((c) => ({
     id: c.id, name: c.name,
-    listed: people.filter((p) => p.companyId === c.id && listedIds.has(`${c.id}:${p.id}`)).map((p) => ({ id: p.id, name: p.name, team: teamIds.has(`${c.id}:${p.id}`) })),
-    candidates: people.filter((p) => p.companyId === c.id && !listedIds.has(`${c.id}:${p.id}`)),
+    listed: people.filter((p) => p.companyId === c.id && listedIds.has(`${c.id}:${p.id}`) && !(teamInfo.members[c.id] ?? []).includes(p.id)).map((p) => ({ id: p.id, name: p.name, team: teamIds.has(`${c.id}:${p.id}`) })),
+    candidates: people.filter((p) => p.companyId === c.id && !listedIds.has(`${c.id}:${p.id}`) && !(teamInfo.members[c.id] ?? []).includes(p.id)),
+    teams: teamInfo.teams.filter((x) => x.companyId === c.id).map((x) => ({ id: x.id, name: x.name })),
+    chosenTeam: teamInfo.chosen[c.id] ?? null,
+    fromTeam: people.filter((p) => p.companyId === c.id && (teamInfo.members[c.id] ?? []).includes(p.id)).map((p) => ({ id: p.id, name: p.name })),
   }));
 
   return (
@@ -88,7 +95,7 @@ export default async function SoftwarePage() {
           <table className="w-full text-sm" data-testid="software-projects">
             <thead className="bg-muted/50">
               <tr>
-                {[t.software.project, ...(companies.length > 1 ? [t.common.company] : []), t.software.status, t.software.channels, t.software.owner, t.software.progress].map((h) => (
+                {[t.software.project, ...(companies.length > 1 ? [t.common.company] : []), t.software.status, t.software.channels, t.software.nextMeeting, t.software.owner, t.software.progress].map((h) => (
                   <th key={h} className="px-3 py-2 text-start font-medium">{h}</th>
                 ))}
                 <th className="w-20 px-3 py-2"><span className="sr-only">{t.common.actions}</span></th>
@@ -111,6 +118,7 @@ export default async function SoftwarePage() {
                       <p>{t.software.instagramAccounts}: {r.instagram_accounts}</p>
                       <p>{t.software.messengerPages}: {r.messenger_pages}</p>
                     </td>
+                    <td className="px-3 py-2 text-xs tabular-nums">{nextAt.has(r.id) ? <bdi>{formatDateTime(nextAt.get(r.id), companies.find((c) => c.id === r.company_id)?.timezone ?? "UTC", locale)}</bdi> : "—"}</td>
                     <td className="px-3 py-2" dir="auto">{r.owner_id ? name.get(r.owner_id) ?? "—" : "—"}</td>
                     <td className="min-w-40 px-3 py-2">
                       <Bar percent={p.percent} />

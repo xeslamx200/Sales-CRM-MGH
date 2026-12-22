@@ -47,6 +47,7 @@ const MESSAGES: Record<string, { ar: string; en: string }> = {
   "software.invalid_file": { ar: "الملف أو الرابط غير صالح.", en: "The file or link is not valid." },
   "software.invalid_member": { ar: "هذا الشخص ليس عضوًا في الشركة.", en: "That person is not a member of the company." },
   "software.too_many": { ar: "وصلت للحد الأقصى من البنود أو الملفات في هذا المشروع.", en: "This project has reached the maximum number of items or files." },
+  "call.phone_required": { ar: "اختر جهة اتصال من القائمة أو اكتب رقم الهاتف.", en: "Pick a contact from the list or type a phone number." },
   "ai_agent.invalid": { ar: "بيانات المعلومة غير صالحة.", en: "The information is not valid." },
   "ai_agent.not_found": { ar: "المعلومة غير موجودة.", en: "That item was not found." },
   "ai_agent.disabled": { ar: "المساعد الآلي غير مفعّل على هذا الرقم.", en: "The AI agent is not switched on for this number." },

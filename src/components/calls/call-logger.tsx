@@ -1,0 +1,113 @@
+"use client";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { PhoneCall, X } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useI18n } from "@/components/i18n-provider";
+import { logCall, searchCallContacts, type CallContact } from "@/actions/calls";
+import { CALL_OUTCOMES, type CallOutcome } from "@/lib/calls.ts";
+import { normalizePhone } from "@/lib/phone.ts";
+import { cn } from "@/lib/utils";
+
+/** Log a call in a few taps: pick the number from the system (or type a new one), pick what happened, done. */
+export function CallLogger({ companies, defaultCompanyId }: { companies: { value: string; label: string }[]; defaultCompanyId: string }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [companyId, setCompanyId] = useState(defaultCompanyId);
+  const [text, setText] = useState("");
+  const [picked, setPicked] = useState<CallContact | null>(null);
+  const [found, setFound] = useState<CallContact[]>([]);
+  const [name, setName] = useState("");
+  const [outcome, setOutcome] = useState<CallOutcome | null>(null);
+  const [pending, start] = useTransition();
+  const seq = useRef(0);
+
+  useEffect(() => {
+    if (picked || text.trim().length < 2) return;
+    const mine = ++seq.current;
+    const id = setTimeout(async () => {
+      const res = await searchCallContacts({ companyId, q: text });
+      if (mine === seq.current && res.ok) setFound(res.data);
+    }, 250);
+    return () => clearTimeout(id);
+  }, [text, companyId, picked]);
+
+  const matches = picked || text.trim().length < 2 ? [] : found;
+  const typedPhone = (() => { const r = normalizePhone(text); return r.ok ? r.e164 : null; })();
+  const canSave = outcome !== null && (picked !== null || typedPhone !== null) && !pending;
+
+  const save = () => start(async () => {
+    if (!outcome) return;
+    const res = await logCall({ companyId, contactId: picked?.id ?? null, phone: text, name, outcome });
+    if (!res.ok) { toast.error(res.error); return; }
+    toast.success(res.data.created ? t.calls.savedNew : t.calls.saved);
+    setText(""); setPicked(null); setFound([]); setName(""); setOutcome(null);
+    router.refresh();
+  });
+
+  return (
+    <div className="flex flex-col gap-4 rounded-lg border bg-card p-4" data-testid="call-logger">
+      <div className="grid gap-3 sm:grid-cols-2">
+        {companies.length > 1 && (
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <Label htmlFor="call-company">{t.common.company}</Label>
+            <Select value={companyId} onValueChange={(v) => { setCompanyId(v); setPicked(null); setFound([]); }}>
+              <SelectTrigger id="call-company" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>{companies.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+        )}
+        <div className="relative flex flex-col gap-1.5 sm:col-span-2">
+          <Label htmlFor="call-number">{t.calls.numberOrName}</Label>
+          {picked ? (
+            <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+              <PhoneCall className="size-4 text-primary" />
+              <span className="font-medium" dir="auto">{picked.name}</span>
+              {picked.phone && <bdi dir="ltr" className="text-muted-foreground">{picked.phone}</bdi>}
+              <Button type="button" size="icon-xs" variant="ghost" className="ms-auto" aria-label={t.common.clearFilters} onClick={() => { setPicked(null); setText(""); }}><X /></Button>
+            </div>
+          ) : (
+            <>
+              <Input id="call-number" value={text} onChange={(e) => setText(e.target.value)} dir="auto" autoComplete="off" placeholder={t.calls.numberPlaceholder} disabled={pending} />
+              {matches.length > 0 && (
+                <ul className="rounded-lg border bg-popover text-sm shadow-sm" data-testid="call-matches">
+                  {matches.map((c) => (
+                    <li key={c.id}>
+                      <button type="button" className="flex w-full items-center gap-2 px-3 py-2 text-start hover:bg-muted" onClick={() => { setPicked(c); setFound([]); }}>
+                        <span className="font-medium" dir="auto">{c.name}</span>
+                        {c.phone && <bdi dir="ltr" className="text-xs text-muted-foreground">{c.phone}</bdi>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {matches.length === 0 && typedPhone && <p className="text-xs text-muted-foreground">{t.calls.newNumber}: <bdi dir="ltr">{typedPhone}</bdi></p>}
+            </>
+          )}
+        </div>
+        {!picked && typedPhone && (
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <Label htmlFor="call-name">{t.calls.newName}</Label>
+            <Input id="call-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} dir="auto" disabled={pending} />
+          </div>
+        )}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label>{t.calls.outcome}</Label>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t.calls.outcome}>
+          {CALL_OUTCOMES.map((o) => (
+            <button key={o} type="button" role="radio" aria-checked={outcome === o} onClick={() => setOutcome(o)} disabled={pending}
+              className={cn("rounded-full border px-3 py-1.5 text-sm transition-colors", outcome === o ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted")}>
+              {t.calls.outcomes[o]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div><Button onClick={save} disabled={!canSave}><PhoneCall />{pending ? t.common.saving : t.calls.log}</Button></div>
+    </div>
+  );
+}

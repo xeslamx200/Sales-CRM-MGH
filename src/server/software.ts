@@ -4,27 +4,24 @@ import { cache } from "react";
 import { createClient } from "@/server/supabase/server";
 import { createAdminClient } from "@/server/supabase/admin";
 import { AppError, check } from "@/server/action";
-import { getViewer, isAdminOf, type Viewer } from "@/server/auth/viewer";
+import { getViewer, type Viewer } from "@/server/auth/viewer";
 import { MEDIA_BUCKET, storageKeyName } from "@/server/whatsapp/media";
 import { normalizeWebsite, SOFTWARE_MAX_UPLOAD, SOFTWARE_UPLOAD_TYPES } from "@/lib/software.ts";
 import type { Json } from "@/types/database";
 
-/** The companies whose software section this person may open: their admin companies (all of them for the super admin) plus the ones where the owner listed them. */
-export const softwareCompanyIds = cache(async (viewer: Viewer): Promise<string[]> => {
-  const real = viewer.companies.filter((c) => !c.isSandbox);
-  const ids = new Set(real.filter((c) => isAdminOf(viewer, c.id)).map((c) => c.id));
-  const { data } = await (await createClient()).from("software_members").select("company_id").eq("user_id", viewer.id);
-  for (const r of data ?? []) if (real.some((c) => c.id === r.company_id)) ids.add(r.company_id);
-  return [...ids];
+/** Where this person may open the software section, and where they are on the software team (admins always are): one database function decides both. */
+const myCompanies = cache(async (): Promise<{ company_id: string; is_team: boolean }[]> => {
+  const { data } = await (await createClient()).rpc("my_software_companies");
+  return data ?? [];
 });
-
-/** The companies where this person is on the software team (admins always are): they alone upload, see and download the project files. */
+export const softwareCompanyIds = cache(async (viewer: Viewer): Promise<string[]> => {
+  const real = new Set(viewer.companies.filter((c) => !c.isSandbox).map((c) => c.id));
+  return (await myCompanies()).filter((r) => real.has(r.company_id)).map((r) => r.company_id);
+});
+/** The companies where this person is on the software team: they alone upload, see and download the project files. */
 export const softwareTeamCompanyIds = cache(async (viewer: Viewer): Promise<string[]> => {
-  const real = viewer.companies.filter((c) => !c.isSandbox);
-  const ids = new Set(real.filter((c) => isAdminOf(viewer, c.id)).map((c) => c.id));
-  const { data } = await (await createClient()).from("software_members").select("company_id").eq("user_id", viewer.id).eq("is_team", true);
-  for (const r of data ?? []) if (real.some((c) => c.id === r.company_id)) ids.add(r.company_id);
-  return [...ids];
+  const real = new Set(viewer.companies.filter((c) => !c.isSandbox).map((c) => c.id));
+  return (await myCompanies()).filter((r) => r.is_team && real.has(r.company_id)).map((r) => r.company_id);
 });
 
 async function removeFiles(paths: string[]): Promise<void> {
@@ -116,4 +113,20 @@ export async function companyPeople(companyIds: string[]): Promise<{ id: string;
     .in("company_id", companyIds).eq("is_active", true);
   return (data ?? []).filter((r) => r.profile?.is_active).map((r) => ({ id: r.user_id, name: r.profile?.full_name ?? "", companyId: r.company_id }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** For the owner's panel: the company's teams, the chosen one, and who is in it (leader and members). */
+export async function softwareTeamInfo(companyIds: string[]): Promise<{ teams: { id: string; companyId: string; name: string }[]; chosen: Record<string, string | null>; members: Record<string, string[]> }> {
+  if (companyIds.length === 0) return { teams: [], chosen: {}, members: {} };
+  const admin = createAdminClient();
+  const [teams, settings] = await Promise.all([
+    admin.from("teams").select("id, company_id, name, manager_id").in("company_id", companyIds).eq("is_active", true).order("name"),
+    admin.from("software_settings").select("company_id, team_id").in("company_id", companyIds),
+  ]);
+  const chosen: Record<string, string | null> = Object.fromEntries((settings.data ?? []).map((s) => [s.company_id, s.team_id]));
+  const pick = (teams.data ?? []).filter((t) => Object.values(chosen).includes(t.id));
+  const mem = pick.length ? (await admin.from("team_memberships").select("team_id, user_id").in("team_id", pick.map((t) => t.id))).data ?? [] : [];
+  const members: Record<string, string[]> = {};
+  for (const t of pick) members[t.company_id] = [...new Set([...(t.manager_id ? [t.manager_id] : []), ...mem.filter((m) => m.team_id === t.id).map((m) => m.user_id)])];
+  return { teams: (teams.data ?? []).map((t) => ({ id: t.id, companyId: t.company_id, name: t.name })), chosen, members };
 }
