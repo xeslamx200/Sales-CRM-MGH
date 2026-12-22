@@ -6,6 +6,7 @@ import { CallLogger } from "@/components/calls/call-logger";
 import { getViewer, isManagerOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { asCallOutcome } from "@/lib/calls.ts";
+import { defaultCountryCodeFor } from "@/lib/phone.ts";
 import { localDate } from "@/lib/dates/periods.ts";
 import { zonedDayStart } from "@/lib/mcp/dates.ts";
 import { formatNumber } from "@/lib/format.ts";
@@ -41,7 +42,7 @@ export default async function CallsPage() {
   return (
     <>
       <PageHeader title={t.calls.title} description={t.calls.hint} />
-      <CallLogger companies={companies.map((c) => ({ value: c.id, label: c.name }))} defaultCompanyId={company.id} />
+      <CallLogger companies={companies.map((c) => ({ value: c.id, label: c.name }))} defaultCompanyId={company.id} defaultCountryCode={defaultCountryCodeFor(company.timezone)} />
       <Section title={`${t.calls.today} — ${formatNumber(mine.length, locale)}`}>
         {mine.length === 0 ? <p className="text-sm text-muted-foreground">{t.calls.none}</p> : (
           <ul className="divide-y text-sm" data-testid="my-calls">

@@ -12,6 +12,23 @@ export type PhoneResult =
 
 const E164 = /^\+[1-9]\d{6,14}$/;
 
+/** Country codes a person can pick when typing a local number (so "012…" is never saved under the wrong country). */
+export const PHONE_COUNTRIES = [
+  { code: "20", ar: "مصر", en: "Egypt" },
+  { code: "974", ar: "قطر", en: "Qatar" },
+  { code: "966", ar: "السعودية", en: "Saudi Arabia" },
+  { code: "971", ar: "الإمارات", en: "UAE" },
+  { code: "965", ar: "الكويت", en: "Kuwait" },
+  { code: "973", ar: "البحرين", en: "Bahrain" },
+  { code: "968", ar: "عُمان", en: "Oman" },
+  { code: "962", ar: "الأردن", en: "Jordan" },
+  { code: "44", ar: "بريطانيا", en: "United Kingdom" },
+] as const;
+export type PhoneCountryCode = (typeof PHONE_COUNTRIES)[number]["code"];
+export const PHONE_COUNTRY_CODES = PHONE_COUNTRIES.map((c) => c.code) as [PhoneCountryCode, ...PhoneCountryCode[]];
+/** The company's home country: Cairo-time companies are Egyptian, the rest Qatari (the same rule the payments form uses). */
+export const defaultCountryCodeFor = (timezone: string | null | undefined): PhoneCountryCode => (timezone === "Africa/Cairo" ? "20" : "974");
+
 // Arabic-Indic (U+0660–0669) and Extended Arabic-Indic / Persian (U+06F0–06F9).
 function toAsciiDigits(input: string): string {
   return input.replace(/[٠-٩۰-۹]/g, (ch) => {

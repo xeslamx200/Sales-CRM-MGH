@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PhoneCall, X } from "lucide-react";
 import { toast } from "sonner";
@@ -11,12 +11,24 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useI18n } from "@/components/i18n-provider";
 import { logCall, searchCallContacts, type CallContact } from "@/actions/calls";
 import { CALL_NOTE_MAX, CALL_OUTCOMES, type CallOutcome } from "@/lib/calls.ts";
-import { normalizePhone } from "@/lib/phone.ts";
+import { normalizePhone, PHONE_COUNTRIES, PHONE_COUNTRY_CODES, type PhoneCountryCode } from "@/lib/phone.ts";
 import { cn } from "@/lib/utils";
 
-/** Log a call in a few taps: pick the number from the system (or type a new one), pick what happened, done. */
-export function CallLogger({ companies, defaultCompanyId }: { companies: { value: string; label: string }[]; defaultCompanyId: string }) {
-  const { t } = useI18n();
+const COUNTRY_KEY = "crm.callCountry";
+const noSubscribe = () => () => {};
+const storedCountry = (): PhoneCountryCode | null => {
+  const v = window.localStorage.getItem(COUNTRY_KEY);
+  return (PHONE_COUNTRY_CODES as readonly string[]).includes(v ?? "") ? (v as PhoneCountryCode) : null;
+};
+
+/** Log a call in a few taps: pick the number from the system (or type a new one with its country), pick what happened, done. */
+export function CallLogger({ companies, defaultCompanyId, defaultCountryCode }: { companies: { value: string; label: string }[]; defaultCompanyId: string; defaultCountryCode: PhoneCountryCode }) {
+  const { t, locale } = useI18n();
+  // the country a local number ("012…") belongs to: the person's last choice on this device, else the company's country
+  const remembered = useSyncExternalStore(noSubscribe, storedCountry, () => null);
+  const [chosenCountry, setChosenCountry] = useState<PhoneCountryCode | null>(null);
+  const country = chosenCountry ?? remembered ?? defaultCountryCode;
+  const pickCountry = (v: string) => { setChosenCountry(v as PhoneCountryCode); window.localStorage.setItem(COUNTRY_KEY, v); };
   const router = useRouter();
   const [companyId, setCompanyId] = useState(defaultCompanyId);
   const [text, setText] = useState("");
@@ -39,12 +51,12 @@ export function CallLogger({ companies, defaultCompanyId }: { companies: { value
   }, [text, companyId, picked]);
 
   const matches = picked || text.trim().length < 2 ? [] : found;
-  const typedPhone = (() => { const r = normalizePhone(text); return r.ok ? r.e164 : null; })();
+  const typedPhone = (() => { const r = normalizePhone(text, country); return r.ok ? r.e164 : null; })();
   const canSave = outcome !== null && (picked !== null || typedPhone !== null) && !pending;
 
   const save = () => start(async () => {
     if (!outcome) return;
-    const res = await logCall({ companyId, contactId: picked?.id ?? null, phone: text, name, outcome, note });
+    const res = await logCall({ companyId, contactId: picked?.id ?? null, phone: text, countryCode: country, name, outcome, note });
     if (!res.ok) { toast.error(res.error); return; }
     toast.success(res.data.created ? t.calls.savedNew : t.calls.saved);
     setText(""); setPicked(null); setFound([]); setName(""); setOutcome(null); setNote("");
@@ -74,7 +86,18 @@ export function CallLogger({ companies, defaultCompanyId }: { companies: { value
             </div>
           ) : (
             <>
-              <Input id="call-number" value={text} onChange={(e) => setText(e.target.value)} dir="auto" autoComplete="off" placeholder={t.calls.numberPlaceholder} disabled={pending} />
+              <div className="flex gap-2">
+                <Select value={country} onValueChange={pickCountry} disabled={pending}>
+                  <SelectTrigger className="w-40 shrink-0" aria-label={t.calls.countryCode} data-testid="call-country"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {PHONE_COUNTRIES.map((c) => (
+                      <SelectItem key={c.code} value={c.code}>{locale === "ar" ? c.ar : c.en} <bdi dir="ltr" className="text-muted-foreground">+{c.code}</bdi></SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input id="call-number" value={text} onChange={(e) => setText(e.target.value)} dir="auto" autoComplete="off" placeholder={t.calls.numberPlaceholder} disabled={pending} />
+              </div>
+              <p className="text-[11px] text-muted-foreground">{t.calls.countryHint}</p>
               {matches.length > 0 && (
                 <ul className="rounded-lg border bg-popover text-sm shadow-sm" data-testid="call-matches">
                   {matches.map((c) => (
@@ -87,7 +110,7 @@ export function CallLogger({ companies, defaultCompanyId }: { companies: { value
                   ))}
                 </ul>
               )}
-              {matches.length === 0 && typedPhone && <p className="text-xs text-muted-foreground">{t.calls.newNumber}: <bdi dir="ltr">{typedPhone}</bdi></p>}
+              {matches.length === 0 && typedPhone && <p className="rounded-md bg-muted/60 px-2 py-1 text-xs">{t.calls.newNumber}: <bdi dir="ltr" className="font-semibold">{typedPhone}</bdi></p>}
             </>
           )}
         </div>

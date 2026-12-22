@@ -43,3 +43,17 @@ test("WhatsApp id conversions", () => {
   assert.equal(e164ToWaId("+97455550001"), "97455550001");
   assert.equal(e164ToWaId("97455550001"), null);
 });
+
+test("a local number takes the country the person picked, a typed code wins", () => {
+  ok("01289305124", "+201289305124", "20");
+  ok("+201289305124", "+201289305124", "974");
+  ok("00201289305124", "+201289305124", "974");
+  ok("55550001", "+97455550001", "974");
+});
+
+test("every pickable country code is digits only and the company default is one of them", async () => {
+  const { PHONE_COUNTRY_CODES, defaultCountryCodeFor } = await import("../../src/lib/phone.ts");
+  for (const c of PHONE_COUNTRY_CODES) assert.match(c, /^[1-9]\d{0,2}$/);
+  assert.equal(defaultCountryCodeFor("Africa/Cairo"), "20");
+  assert.equal(defaultCountryCodeFor("Asia/Qatar"), "974");
+});

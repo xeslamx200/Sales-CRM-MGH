@@ -1856,6 +1856,8 @@ export const en: Dictionary = {
     numberOrName: "Number or name",
     numberPlaceholder: "Type a name or a number…",
     newNumber: "New number, will be added as a contact",
+    countryCode: "Country code",
+    countryHint: "Pick the number's country, then type it as is (e.g. 012…). A number typed with + or 00 keeps the code you typed.",
     newName: "Name (optional)",
     outcome: "Call outcome",
     note: "Note about the call (optional)",

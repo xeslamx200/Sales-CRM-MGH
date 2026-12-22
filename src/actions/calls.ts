@@ -5,6 +5,7 @@ import { createClient } from "@/server/supabase/server";
 import { runAction, check, must, AppError, type ActionResult } from "@/server/action";
 import { phoneOrNull } from "@/server/crm";
 import { phoneNeedle } from "@/lib/phone-search.ts";
+import { normalizePhone } from "@/lib/phone.ts";
 import { callOutcomeSchema, logCallSchema, searchCallContactsSchema } from "@/schemas/calls";
 
 export type CallContact = { id: string; name: string; phone: string | null };
@@ -32,8 +33,11 @@ export async function logCall(input: z.input<typeof logCallSchema>): Promise<Act
     let contactId = d.contactId;
     let created = false;
     if (!contactId) {
-      const e164 = phoneOrNull(d.phone);
-      if (!e164) throw new AppError("call.phone_required");
+      if (!d.phone) throw new AppError("call.phone_required");
+      // a local number ("012…") takes the country the person picked; "+…" / "00…" keep their own code
+      const parsed = d.countryCode ? normalizePhone(d.phone, d.countryCode) : null;
+      const e164 = parsed ? (parsed.ok ? parsed.e164 : null) : phoneOrNull(d.phone);
+      if (!e164) throw new AppError("phone.invalid");
       const [r] = must(await supabase.rpc("find_or_create_contact", { p_company_id: d.companyId, p_full_name: d.name || e164, p_phone_e164: e164 }));
       contactId = r.contact_id;
       created = !r.matched_existing;
