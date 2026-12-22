@@ -1,6 +1,7 @@
 "use client";
+import { useState } from "react";
 import { Controller, type Control, type FieldValues, type Path } from "react-hook-form";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2, type LucideIcon } from "lucide-react";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,14 +22,21 @@ type Base<T extends FieldValues> = {
 };
 
 export function TextField<T extends FieldValues>({
-  control, name, label, description, disabled, className, type = "text", placeholder, autoComplete, dir, inputMode,
+  control, name, label, description, disabled, className, type = "text", placeholder, autoComplete, dir, inputMode, icon: Icon, revealable, inputClassName,
 }: Base<T> & {
   type?: "text" | "email" | "password" | "tel" | "number" | "date" | "datetime-local" | "url";
   placeholder?: string;
   autoComplete?: string;
   dir?: "ltr" | "rtl" | "auto";
   inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  /** A small icon at the start of the field. */
+  icon?: LucideIcon;
+  /** A password field with a show / hide button. */
+  revealable?: boolean;
+  inputClassName?: string;
 }) {
+  const { t } = useI18n();
+  const [shown, setShown] = useState(false);
   return (
     <Controller
       control={control}
@@ -36,18 +44,28 @@ export function TextField<T extends FieldValues>({
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid} className={className}>
           <FieldLabel htmlFor={name}>{label}</FieldLabel>
-          <Input
-            id={name}
-            type={type}
-            placeholder={placeholder}
-            autoComplete={autoComplete}
-            inputMode={inputMode}
-            dir={dir ?? (type === "email" || type === "tel" || type === "url" ? "ltr" : undefined)}
-            disabled={disabled}
-            aria-invalid={fieldState.invalid}
-            {...field}
-            value={field.value ?? ""}
-          />
+          <div className="relative">
+            {Icon && <Icon aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />}
+            <Input
+              id={name}
+              type={revealable && shown ? "text" : type}
+              placeholder={placeholder}
+              autoComplete={autoComplete}
+              inputMode={inputMode}
+              dir={dir ?? (type === "email" || type === "tel" || type === "url" || revealable ? "ltr" : undefined)}
+              disabled={disabled}
+              aria-invalid={fieldState.invalid}
+              className={cn(Icon && "ps-9", revealable && "pe-10", inputClassName)}
+              {...field}
+              value={field.value ?? ""}
+            />
+            {revealable && (
+              <button type="button" onClick={() => setShown((v) => !v)} aria-label={shown ? t.auth.hidePassword : t.auth.showPassword} aria-pressed={shown}
+                className="absolute end-1.5 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+                {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            )}
+          </div>
           {description && <FieldDescription>{description}</FieldDescription>}
           {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
         </Field>

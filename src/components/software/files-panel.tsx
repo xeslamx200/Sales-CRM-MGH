@@ -65,7 +65,7 @@ export function FilesPanel({ projectId, files }: { projectId: string; files: Fil
               {f.isLink ? <Link2 className="size-4 text-primary" /> : <FileText className="size-4 text-primary" />}
               <StatusBadge tone="info">{t.software.kinds[f.kind]}</StatusBadge>
               <span className="min-w-0 flex-1 truncate" dir="auto" title={f.title}>{f.title}</span>
-              {!f.isLink && <span className="text-xs text-muted-foreground tabular-nums">{sizeLabel(f.size)}</span>}
+              {!f.isLink && <bdi dir="ltr" className="text-xs text-muted-foreground tabular-nums">{sizeLabel(f.size)}</bdi>}
               <Button asChild size="sm" variant="outline">
                 <a href={`/api/software/files/${f.id}`} target="_blank" rel="noopener noreferrer"><ExternalLink />{t.software.open}</a>
               </Button>
