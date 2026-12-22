@@ -17,6 +17,8 @@ import { TargetDialog } from "@/components/reports/target-form";
 import { EmployeeDayCards } from "@/components/reports/employee-day";
 import { WorkshopKpiTiles } from "@/components/reports/workshop-kpis";
 import { getCompanyUiSettings } from "@/server/company-settings";
+import { getBranding, logoUrl } from "@/server/branding";
+import { CALL_LOG_LIMIT, loadCallLog } from "@/server/data/call-log";
 import { ShiftDialog, type ShiftPerson } from "@/components/reports/shift-dialog";
 import { getViewer, isAdminOf, isManagerOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
@@ -197,8 +199,13 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
     ]);
     if (rep.error) throw rep.error;
     if (sh.error) throw sh.error;
-    const day = await supabase.rpc("report_employee_day", { p_company_id: company.id, p_from: period.from, p_to: period.to, ...(userId ? { p_user_id: userId } : {}) });
+    const [day, calls, brand] = await Promise.all([
+      supabase.rpc("report_employee_day", { p_company_id: company.id, p_from: period.from, p_to: period.to, ...(userId ? { p_user_id: userId } : {}) }),
+      loadCallLog(supabase, { companyId: company.id, from: period.from, to: period.to, tz, userId }),
+      getBranding(supabase, company.id),
+    ]);
     if (day.error) throw day.error;
+    const logo = brand.hasLogo ? { src: logoUrl(company.id, brand.version), plate: brand.logoPlate } : { src: "/mgh-logo.png", plate: brand.logoPlate };
     const dayRows = day.data ?? [];
     const pq = new URLSearchParams({ period: period.preset, from: period.from, to: period.to });
     if (userId) pq.set("user", userId);
@@ -216,13 +223,15 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
       <>
         {header}
         <p className="text-sm text-muted-foreground">{sx.hint}</p>
+        {manager && <FilterBar filters={[{ type: "select", name: "user", label: t.reports.employee, options: peopleOptions(members) }]} />}
         {isAdminOf(viewer, company.id) && people.length > 0 && <div><ShiftDialog companyId={company.id} people={people} tz={tz} /></div>}
         {(sh.data ?? []).length === 0 && <EmptyState title={sx.noShifts} />}
         {dayRows.length === 0 ? ((sh.data ?? []).length === 0 ? null : <EmptyState title={sx.noData} />) : (
           <Section title={sx.dailyTitle} actions={<Button asChild variant="outline" size="sm"><a href={printHref} target="_blank" rel="noreferrer"><FileDown />{sx.downloadPdf}</a></Button>}>
             <div className="grid gap-3 p-4">
               <p className="text-sm text-muted-foreground">{sx.dailyHint}</p>
-              <EmployeeDayCards rows={dayRows} shiftRows={rep.data ?? []} shiftLabels={shiftLabels} t={t} locale={locale} testId="shift-daily" />
+              <EmployeeDayCards rows={dayRows} shiftRows={rep.data ?? []} shiftLabels={shiftLabels} t={t} locale={locale} testId="shift-daily"
+                calls={calls.rows} callsTruncated={calls.truncated ? CALL_LOG_LIMIT : null} tz={tz} period={period} company={{ name: company.name, logo }} />
             </div>
           </Section>
         )}

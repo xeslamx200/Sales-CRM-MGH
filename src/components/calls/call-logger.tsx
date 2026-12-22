@@ -6,10 +6,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useI18n } from "@/components/i18n-provider";
 import { logCall, searchCallContacts, type CallContact } from "@/actions/calls";
-import { CALL_OUTCOMES, type CallOutcome } from "@/lib/calls.ts";
+import { CALL_NOTE_MAX, CALL_OUTCOMES, type CallOutcome } from "@/lib/calls.ts";
 import { normalizePhone } from "@/lib/phone.ts";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +24,7 @@ export function CallLogger({ companies, defaultCompanyId }: { companies: { value
   const [found, setFound] = useState<CallContact[]>([]);
   const [name, setName] = useState("");
   const [outcome, setOutcome] = useState<CallOutcome | null>(null);
+  const [note, setNote] = useState("");
   const [pending, start] = useTransition();
   const seq = useRef(0);
 
@@ -42,10 +44,10 @@ export function CallLogger({ companies, defaultCompanyId }: { companies: { value
 
   const save = () => start(async () => {
     if (!outcome) return;
-    const res = await logCall({ companyId, contactId: picked?.id ?? null, phone: text, name, outcome });
+    const res = await logCall({ companyId, contactId: picked?.id ?? null, phone: text, name, outcome, note });
     if (!res.ok) { toast.error(res.error); return; }
     toast.success(res.data.created ? t.calls.savedNew : t.calls.saved);
-    setText(""); setPicked(null); setFound([]); setName(""); setOutcome(null);
+    setText(""); setPicked(null); setFound([]); setName(""); setOutcome(null); setNote("");
     router.refresh();
   });
 
@@ -106,6 +108,11 @@ export function CallLogger({ companies, defaultCompanyId }: { companies: { value
             </button>
           ))}
         </div>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="call-note">{t.calls.note}</Label>
+        <Textarea id="call-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={CALL_NOTE_MAX} rows={3} dir="auto"
+          placeholder={t.calls.notePlaceholder} disabled={pending} data-testid="call-note" />
       </div>
       <div><Button onClick={save} disabled={!canSave}><PhoneCall />{pending ? t.common.saving : t.calls.log}</Button></div>
     </div>

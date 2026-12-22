@@ -23,7 +23,7 @@ export default async function CallsPage() {
   const dayStart = zonedDayStart(localDate(new Date(), tz), tz);
   const supabase = await createClient();
   const { data, error } = await supabase.from("activities")
-    .select("id, actor_id, occurred_at, outcome, contact:contacts(full_name, phone_e164)")
+    .select("id, actor_id, occurred_at, outcome, body, contact:contacts(full_name, phone_e164)")
     .eq("company_id", company.id).eq("type", "call").gte("occurred_at", dayStart.toISOString()).order("occurred_at", { ascending: false }).limit(1000);
   if (error) throw error;
   const rows = data ?? [];
@@ -53,6 +53,7 @@ export default async function CallsPage() {
                   <span className="font-medium" dir="auto">{r.contact?.full_name ?? "—"}</span>
                   {r.contact?.phone_e164 && <bdi dir="ltr" className="text-xs text-muted-foreground">{r.contact.phone_e164}</bdi>}
                   <StatusBadge tone={o === "interested" ? "success" : o === "answered" || o === "call_back" ? "info" : "neutral"} className="ms-auto">{o ? t.calls.outcomes[o] : r.outcome ?? "—"}</StatusBadge>
+                  {r.body && <p className="w-full whitespace-pre-wrap ps-16 text-xs text-muted-foreground" dir="auto">{r.body}</p>}
                 </li>
               );
             })}

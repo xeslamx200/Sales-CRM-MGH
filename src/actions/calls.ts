@@ -38,7 +38,7 @@ export async function logCall(input: z.input<typeof logCallSchema>): Promise<Act
       contactId = r.contact_id;
       created = !r.matched_existing;
     }
-    check(await supabase.from("activities").insert({ company_id: d.companyId, type: "call", contact_id: contactId, outcome: d.outcome, occurred_at: new Date().toISOString() } as never));
+    check(await supabase.from("activities").insert({ company_id: d.companyId, type: "call", contact_id: contactId, outcome: d.outcome, body: d.note || null, occurred_at: new Date().toISOString() } as never));
     revalidatePath("/calls");
     if (created) revalidatePath("/contacts");
     return { contactId, created };
