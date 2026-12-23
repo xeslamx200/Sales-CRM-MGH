@@ -1363,6 +1363,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"software_assignees": {
+                  Row: {
+                    "project_id": string,"company_id": string,"user_id": string,"assigned_by": string | null,"created_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "project_id": string,"company_id": string,"user_id": string,"assigned_by"?: string | null,"created_at"?: string
+                  }
+                  Update: {
+                    "project_id"?: string,"company_id"?: string,"user_id"?: string,"assigned_by"?: string | null,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "software_assignees_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "software_projects"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"mcp_members": {
                   Row: {
                     "company_id": string,"user_id": string,"granted_by": string | null,"created_at": string
@@ -2011,6 +2031,12 @@ isOneToOne: false
                            },
 "software_project_story":
 { Args: { "p_id": string }; Returns: { at: string; kind: string; title: string | null; detail: string | null; stage: string | null; actor: string | null }[]
+                           },
+"software_team_people":
+{ Args: { "p_company_id": string }; Returns: { user_id: string; full_name: string }[]
+                           },
+"set_software_assignees":
+{ Args: { "p_project_id": string,"p_user_ids": string[] }; Returns: undefined
                            },
 "set_mcp_member":
 { Args: { "p_company_id": string,"p_enabled": boolean,"p_user_id": string }; Returns: undefined

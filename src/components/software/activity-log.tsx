@@ -5,7 +5,7 @@ import { formatDateTime } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import type { Json } from "@/types/database";
 
-export type LogRow = { id: string; kind: string; meta: Json; createdAt: string; actor: string | null };
+export type LogRow = { id: string; kind: string; meta: Json; createdAt: string; actor: string | null; subject?: string | null };
 
 const SHOWN = 25;
 const str = (m: Record<string, Json | undefined>, k: string): string => (typeof m[k] === "string" ? (m[k] as string) : "");
@@ -48,6 +48,8 @@ export function ActivityLog({ rows, t, locale, tz }: { rows: LogRow[]; t: Dictio
       }
       case "meeting.added": case "meeting.moved": case "meeting.deleted":
         return { text: fmt(tpl, { date: when(str(m, "starts_at")) }), extra: title || undefined };
+      case "team.assigned": case "team.removed":
+        return { text: fmt(tpl, { name: r.subject ?? "—" }) };
       default:
         return { text: tpl };
     }

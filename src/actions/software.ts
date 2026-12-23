@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { runAction, check, type ActionResult } from "@/server/action";
 import { createClient } from "@/server/supabase/server";
 import {
-  softwareDeliverableAddSchema, softwareDeliverableSetSchema, softwareFileAddSchema, softwareIdSchema, softwareMeetingSchema, softwareMemberSchema, softwareProjectSchema, softwareStatusSchema, softwareTeamSchema, softwareUploadSchema,
+  softwareDeliverableAddSchema, softwareDeliverableSetSchema, softwareFileAddSchema, softwareIdSchema, softwareMeetingSchema, softwareMemberSchema, softwareAssigneesSchema, softwareProjectSchema, softwareStatusSchema, softwareTeamSchema, softwareUploadSchema,
 } from "@/schemas/software";
 import {
   addSoftwareFileServer, deleteSoftwareFileServer, deleteSoftwareProjectServer, prepareSoftwareUpload as prepareUpload, saveSoftwareProjectServer,
@@ -23,6 +23,15 @@ export async function setSoftwareProjectStatus(input: z.input<typeof softwareSta
   return runAction(softwareStatusSchema, input, async (d) => {
     check(await (await createClient()).rpc("set_software_project_status", { p_id: d.id, p_status: d.status, p_reason: d.reason || null }));
     refresh(d.id);
+    return null;
+  });
+}
+
+/** Put software team people on a project (or take them off): the database lets only the software team or a company admin do it. */
+export async function setSoftwareAssignees(input: z.input<typeof softwareAssigneesSchema>): Promise<ActionResult<null>> {
+  return runAction(softwareAssigneesSchema, input, async (d) => {
+    check(await (await createClient()).rpc("set_software_assignees", { p_project_id: d.projectId, p_user_ids: d.userIds }));
+    refresh(d.projectId);
     return null;
   });
 }

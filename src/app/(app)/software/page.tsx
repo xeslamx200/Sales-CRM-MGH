@@ -25,7 +25,8 @@ function Bar({ percent }: { percent: number }) {
 }
 
 /** The software line: every client project with what was delivered and what was not; the owner chooses who sees the section. */
-export default async function SoftwarePage() {
+export default async function SoftwarePage({ searchParams }: PageProps<"/software">) {
+  const mine = (await searchParams).mine === "1";
   const viewer = await getViewer();
   const { t, locale } = viewer;
   const allowed = await softwareCompanyIds(viewer);
@@ -33,7 +34,7 @@ export default async function SoftwarePage() {
   const scope = allowed.filter((id) => viewer.scopeCompanyIds.includes(id));
   const companies = viewer.companies.filter((c) => scope.includes(c.id));
   const supabase = await createClient();
-  const [projects, deliverables, people, listed, nextMeetings] = await Promise.all([
+  const [projects, deliverables, people, listed, nextMeetings, assignees] = await Promise.all([
     supabase.from("software_projects")
       .select("id, company_id, client_name, website, staff_count, whatsapp_numbers, instagram_accounts, messenger_pages, other_channels, requirements, status, owner_id, created_at, contact_id, stop_reason")
       .in("company_id", scope).order("created_at", { ascending: false }).limit(500),
@@ -41,11 +42,16 @@ export default async function SoftwarePage() {
     companyPeople(scope),
     supabase.from("software_members").select("company_id, user_id, is_team").in("company_id", scope),
     supabase.from("software_meetings").select("project_id, starts_at").in("company_id", scope).eq("status", "planned").gte("starts_at", new Date().toISOString()).order("starts_at").limit(2000),
+    supabase.from("software_assignees").select("project_id, user_id, created_at").in("company_id", scope).order("created_at").limit(5000),
   ]);
+  const teamOf = new Map<string, string[]>();
+  for (const a of assignees.data ?? []) teamOf.set(a.project_id, [...(teamOf.get(a.project_id) ?? []), a.user_id]);
+  const iAmOnSome = (assignees.data ?? []).some((a) => a.user_id === viewer.id);
   const nextAt = new Map<string, string>();
   for (const m of nextMeetings.data ?? []) if (!nextAt.has(m.project_id)) nextAt.set(m.project_id, m.starts_at);
   if (projects.error) throw projects.error;
-  const rows = projects.data ?? [];
+  const allRows = projects.data ?? [];
+  const rows = mine ? allRows.filter((r) => (teamOf.get(r.id) ?? []).includes(viewer.id)) : allRows;
   const contacts = await projectContacts(rows.map((r) => r.contact_id));
   const byProject = new Map<string, { is_delivered: boolean }[]>();
   for (const d of deliverables.data ?? []) byProject.set(d.project_id, [...(byProject.get(d.project_id) ?? []), d]);
@@ -90,12 +96,22 @@ export default async function SoftwarePage() {
         ))}
       </div>
 
+      {(iAmOnSome || mine) && (
+        <div className="flex gap-2" data-testid="software-mine">
+          {[[false, t.software.assignees.all], [true, t.software.assignees.mine]].map(([on, label]) => (
+            <Link key={String(on)} href={on ? "/software?mine=1" : "/software"} prefetch={false}
+              className={`rounded-full border px-3 py-1 text-sm ${mine === on ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted"}`}>
+              {label}
+            </Link>
+          ))}
+        </div>
+      )}
       {rows.length === 0 ? <EmptyState icon={Code2} title={t.software.empty} /> : (
         <div className="relative min-w-0 max-w-full overflow-x-auto rounded-lg border bg-card">
           <table className="w-full text-sm" data-testid="software-projects">
             <thead className="bg-muted/50">
               <tr>
-                {[t.software.project, ...(companies.length > 1 ? [t.common.company] : []), t.software.status, t.software.channels, t.software.nextMeeting, t.software.owner, t.software.progress].map((h) => (
+                {[t.software.project, ...(companies.length > 1 ? [t.common.company] : []), t.software.status, t.software.assignees.short, t.software.channels, t.software.nextMeeting, t.software.owner, t.software.progress].map((h) => (
                   <th key={h} className="px-3 py-2 text-start font-medium">{h}</th>
                 ))}
                 <th className="w-20 px-3 py-2"><span className="sr-only">{t.common.actions}</span></th>
@@ -115,6 +131,10 @@ export default async function SoftwarePage() {
                     <td className="px-3 py-2">
                       <StatusBadge tone={STATUS_TONE[status]}>{t.software.statuses[status]}</StatusBadge>
                       {isStopped(status) && r.stop_reason && <p className="mt-1 line-clamp-2 max-w-48 text-xs text-muted-foreground" dir="auto" title={r.stop_reason}>{r.stop_reason}</p>}
+                    </td>
+                    <td className="px-3 py-2 text-xs" dir="auto">
+                      {(teamOf.get(r.id) ?? []).length === 0 ? <span className="text-muted-foreground">—</span>
+                        : (teamOf.get(r.id) ?? []).map((u) => <p key={u}>{name.get(u) ?? "—"}</p>)}
                     </td>
                     <td className="px-3 py-2 text-xs text-muted-foreground tabular-nums">
                       <p>{t.software.whatsappNumbers}: {r.whatsapp_numbers}</p>

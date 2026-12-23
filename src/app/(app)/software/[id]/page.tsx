@@ -12,6 +12,7 @@ import { DeleteProjectButton } from "@/components/software/delete-project-button
 import { StopProjectDialog } from "@/components/software/stop-project-dialog";
 import { ProjectStory, type StoryRow } from "@/components/software/project-story";
 import { ActivityLog, type LogRow } from "@/components/software/activity-log";
+import { AssigneesPanel } from "@/components/software/assignees-panel";
 import { getViewer, isAdminOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
 import { companyPeople, profileNames, projectContacts, softwareCompanyIds, softwareTeamCompanyIds } from "@/server/software";
@@ -34,7 +35,7 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
   // switching to the other company while a project is open leaves this page: its projects are listed there
   if (!viewer.scopeCompanyIds.includes(p.company_id)) redirect("/software");
   const isTeam = (await softwareTeamCompanyIds(viewer)).includes(p.company_id);
-  const [del, files, people, mt, story, events, contacts] = await Promise.all([
+  const [del, files, people, mt, story, events, contacts, assignees, teamPeople] = await Promise.all([
     supabase.from("software_deliverables").select("id, stage, title, is_delivered, delivered_at, note, sort_order").eq("project_id", id).order("sort_order"),
     supabase.from("software_files").select("id, kind, deliverable_id, title, storage_path, url, mime_type, size").eq("project_id", id).order("created_at"),
     companyPeople([p.company_id]),
@@ -42,10 +43,20 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
     supabase.rpc("software_project_story", { p_id: id }),
     supabase.from("software_events").select("id, kind, meta, actor_id, created_at").eq("project_id", id).order("created_at", { ascending: false }).limit(500),
     projectContacts([p.contact_id]),
+    supabase.from("software_assignees").select("user_id, created_at").eq("project_id", id).order("created_at"),
+    supabase.rpc("software_team_people", { p_company_id: p.company_id }),
   ]);
-  const names = await profileNames([...(events.data ?? []).map((e) => e.actor_id), p.stopped_by]);
+  const subjectOf = (meta: unknown): string | null => {
+    const v = meta && typeof meta === "object" && !Array.isArray(meta) ? (meta as Record<string, unknown>).user_id : null;
+    return typeof v === "string" ? v : null;
+  };
+  const names = await profileNames([
+    ...(events.data ?? []).flatMap((e) => [e.actor_id, subjectOf(e.meta)]), p.stopped_by, ...(assignees.data ?? []).map((x) => x.user_id),
+  ]);
+  const assigned = (assignees.data ?? []).map((x) => ({ id: x.user_id, name: names.get(x.user_id) ?? "—" }));
+  const candidates = (teamPeople.data ?? []).map((x) => ({ id: x.user_id, name: x.full_name }));
   const storyRows: StoryRow[] = story.data ?? [];
-  const logRows: LogRow[] = (events.data ?? []).map((e) => ({ id: e.id, kind: e.kind, meta: e.meta, createdAt: e.created_at, actor: e.actor_id ? names.get(e.actor_id) ?? null : null }));
+  const logRows: LogRow[] = (events.data ?? []).map((e) => ({ id: e.id, kind: e.kind, meta: e.meta, createdAt: e.created_at, actor: e.actor_id ? names.get(e.actor_id) ?? null : null, subject: subjectOf(e.meta) ? names.get(subjectOf(e.meta) ?? "") ?? "—" : null }));
   const contact = p.contact_id ? contacts.get(p.contact_id) ?? null : null;
   const meetings: MeetingRow[] = (mt.data ?? []).map((m) => ({ id: m.id, startsAt: m.starts_at, clientTz: m.client_tz, title: m.title, note: m.note, status: asMeetingStatus(m.status) }));
   const company = viewer.companies.find((c) => c.id === p.company_id);
@@ -102,6 +113,7 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
       )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="flex min-w-0 flex-col gap-4">
+          <Section title={t.software.assignees.title}><AssigneesPanel projectId={p.id} assigned={assigned} candidates={candidates} canEdit={isTeam} /></Section>
           <Section title={t.common.details}>
             <DetailList items={[
               { label: t.software.website, value: p.website ? <a href={p.website} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" dir="ltr"><bdi>{p.website}</bdi></a> : null },

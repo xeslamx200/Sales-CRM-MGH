@@ -50,3 +50,5 @@ export const softwareMeetingSchema = z.object({
 export const softwareTeamSchema = z.object({ companyId: z.uuid(), teamId: z.uuid().nullable() });
 /** Stop (on hold / canceled, with a reason) or resume a project. */
 export const softwareStatusSchema = z.object({ id: z.uuid(), status: z.enum(SOFTWARE_STATUSES), reason: z.string().trim().max(STOP_REASON_MAX) });
+/** Who on the software team works on a project (the whole list; empty = nobody yet). */
+export const softwareAssigneesSchema = z.object({ projectId: z.uuid(), userIds: z.array(z.uuid()).max(20) });
