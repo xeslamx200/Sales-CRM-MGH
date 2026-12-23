@@ -4,18 +4,17 @@ import { ExternalLink, Pencil, Plus, Code2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader, Section } from "@/components/app/page-header";
 import { EmptyState } from "@/components/app/states";
-import { StatusBadge, type Tone } from "@/components/app/status-badge";
+import { StatusBadge } from "@/components/app/status-badge";
 import { ProjectDialog } from "@/components/software/project-dialog";
 import { MembersPanel } from "@/components/software/members-panel";
 import { getViewer, isAdminOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
-import { companyPeople, softwareCompanyIds, softwareTeamInfo } from "@/server/software";
-import { asStatus, progressOf, type SoftwareStatus } from "@/lib/software.ts";
+import { companyPeople, projectContacts, softwareCompanyIds, softwareTeamInfo } from "@/server/software";
+import { asStatus, isStopped, progressOf, SOFTWARE_STATUS_TONE as STATUS_TONE } from "@/lib/software.ts";
 import { fmt } from "@/i18n";
 import { formatDateTime, formatNumber } from "@/lib/format.ts";
 
 export const metadata = { title: "Software" };
-const STATUS_TONE: Record<SoftwareStatus, Tone> = { new: "info", proposal_sent: "primary", in_progress: "warning", delivered: "success", on_hold: "neutral", canceled: "danger" };
 
 function Bar({ percent }: { percent: number }) {
   return (
@@ -36,7 +35,7 @@ export default async function SoftwarePage() {
   const supabase = await createClient();
   const [projects, deliverables, people, listed, nextMeetings] = await Promise.all([
     supabase.from("software_projects")
-      .select("id, company_id, client_name, website, staff_count, whatsapp_numbers, instagram_accounts, messenger_pages, other_channels, requirements, status, owner_id, created_at")
+      .select("id, company_id, client_name, website, staff_count, whatsapp_numbers, instagram_accounts, messenger_pages, other_channels, requirements, status, owner_id, created_at, contact_id, stop_reason")
       .in("company_id", scope).order("created_at", { ascending: false }).limit(500),
     supabase.from("software_deliverables").select("project_id, is_delivered").in("company_id", scope).limit(20000),
     companyPeople(scope),
@@ -47,6 +46,7 @@ export default async function SoftwarePage() {
   for (const m of nextMeetings.data ?? []) if (!nextAt.has(m.project_id)) nextAt.set(m.project_id, m.starts_at);
   if (projects.error) throw projects.error;
   const rows = projects.data ?? [];
+  const contacts = await projectContacts(rows.map((r) => r.contact_id));
   const byProject = new Map<string, { is_delivered: boolean }[]>();
   for (const d of deliverables.data ?? []) byProject.set(d.project_id, [...(byProject.get(d.project_id) ?? []), d]);
   const name = new Map(people.map((p) => [p.id, p.name]));
@@ -112,7 +112,10 @@ export default async function SoftwarePage() {
                       {r.website && <p className="text-xs text-muted-foreground" dir="ltr"><bdi>{r.website.replace(/^https?:\/\//, "")}</bdi></p>}
                     </td>
                     {companies.length > 1 && <td className="px-3 py-2">{companyName.get(r.company_id)}</td>}
-                    <td className="px-3 py-2"><StatusBadge tone={STATUS_TONE[status]}>{t.software.statuses[status]}</StatusBadge></td>
+                    <td className="px-3 py-2">
+                      <StatusBadge tone={STATUS_TONE[status]}>{t.software.statuses[status]}</StatusBadge>
+                      {isStopped(status) && r.stop_reason && <p className="mt-1 line-clamp-2 max-w-48 text-xs text-muted-foreground" dir="auto" title={r.stop_reason}>{r.stop_reason}</p>}
+                    </td>
                     <td className="px-3 py-2 text-xs text-muted-foreground tabular-nums">
                       <p>{t.software.whatsappNumbers}: {r.whatsapp_numbers}</p>
                       <p>{t.software.instagramAccounts}: {r.instagram_accounts}</p>
@@ -133,6 +136,7 @@ export default async function SoftwarePage() {
                             id: r.id, companyId: r.company_id, clientName: r.client_name, website: r.website ?? "", staffCount: r.staff_count, whatsappNumbers: r.whatsapp_numbers,
                             instagramAccounts: r.instagram_accounts, messengerPages: r.messenger_pages, otherChannels: r.other_channels ?? "", requirements: r.requirements ?? "",
                             status, ownerId: r.owner_id,
+                            contact: r.contact_id ? contacts.get(r.contact_id) ?? null : null, contactHidden: !!r.contact_id && !contacts.has(r.contact_id),
                           }}
                           trigger={<Button variant="ghost" size="icon-sm" aria-label={`${t.software.editProject}: ${r.client_name}`}><Pencil /></Button>}
                         />

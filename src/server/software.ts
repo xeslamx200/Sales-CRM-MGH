@@ -24,6 +24,22 @@ export const softwareTeamCompanyIds = cache(async (viewer: Viewer): Promise<stri
   return (await myCompanies()).filter((r) => r.is_team && real.has(r.company_id)).map((r) => r.company_id);
 });
 
+/** The contacts linked to projects that this person may see (RLS decides); a linked id missing from the map is hidden from them. */
+export async function projectContacts(ids: (string | null)[]): Promise<Map<string, { id: string; name: string; phone: string | null }>> {
+  const want = [...new Set(ids.filter((x): x is string => !!x))];
+  if (want.length === 0) return new Map();
+  const { data } = await (await createClient()).from("contacts").select("id, full_name, phone_e164").in("id", want);
+  return new Map((data ?? []).map((c) => [c.id, { id: c.id, name: c.full_name, phone: c.phone_e164 }]));
+}
+
+/** Display names for the people in a project's log (someone may have left the company since, so this does not go through memberships). */
+export async function profileNames(ids: (string | null)[]): Promise<Map<string, string>> {
+  const want = [...new Set(ids.filter((x): x is string => !!x))];
+  if (want.length === 0) return new Map();
+  const { data } = await createAdminClient().from("profiles").select("id, full_name").in("id", want);
+  return new Map((data ?? []).map((r) => [r.id, r.full_name]));
+}
+
 async function removeFiles(paths: string[]): Promise<void> {
   if (paths.length === 0) return;
   const { error } = await createAdminClient().storage.from(MEDIA_BUCKET).remove(paths);
@@ -32,7 +48,7 @@ async function removeFiles(paths: string[]): Promise<void> {
 
 export type SoftwareProjectInput = {
   id: string | null; companyId: string; clientName: string; website: string; staffCount: number | null; whatsappNumbers: number; instagramAccounts: number;
-  messengerPages: number; otherChannels: string; requirements: string; status: string; ownerId: string | null;
+  messengerPages: number; otherChannels: string; requirements: string; status: string; ownerId: string | null; contactId?: string | null;
 };
 
 export async function saveSoftwareProjectServer(d: SoftwareProjectInput): Promise<string> {
@@ -41,6 +57,7 @@ export async function saveSoftwareProjectServer(d: SoftwareProjectInput): Promis
   const data: Json = {
     client_name: d.clientName, website: site ?? "", staff_count: d.staffCount, whatsapp_numbers: d.whatsappNumbers, instagram_accounts: d.instagramAccounts,
     messenger_pages: d.messengerPages, other_channels: d.otherChannels, requirements: d.requirements, status: d.status, owner_id: d.ownerId,
+    ...(d.contactId !== undefined ? { contact_id: d.contactId ?? "" } : {}),
   };
   const res = await (await createClient()).rpc("save_software_project", { p_id: d.id as string, p_company_id: d.companyId, p_data: data });
   return check(res) as string;

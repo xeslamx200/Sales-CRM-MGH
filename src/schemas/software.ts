@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MEETING_STATUSES, MEETING_ZONES, SOFTWARE_FILE_KINDS, SOFTWARE_STAGES, SOFTWARE_STATUSES } from "../lib/software.ts";
+import { MEETING_STATUSES, MEETING_ZONES, SOFTWARE_FILE_KINDS, SOFTWARE_STAGES, SOFTWARE_STATUSES, STOP_REASON_MAX } from "../lib/software.ts";
 
 const count = z.number().int().min(0).max(1000);
 
@@ -16,6 +16,8 @@ export const softwareProjectSchema = z.object({
   requirements: z.string().trim().max(4000),
   status: z.enum(SOFTWARE_STATUSES),
   ownerId: z.uuid().nullable(),
+  /** Left out = keep the linked contact as it is. */
+  contactId: z.uuid().nullable().optional(),
 });
 
 export const softwareIdSchema = z.object({ id: z.uuid() });
@@ -46,3 +48,5 @@ export const softwareMeetingSchema = z.object({
   status: z.enum(MEETING_STATUSES),
 });
 export const softwareTeamSchema = z.object({ companyId: z.uuid(), teamId: z.uuid().nullable() });
+/** Stop (on hold / canceled, with a reason) or resume a project. */
+export const softwareStatusSchema = z.object({ id: z.uuid(), status: z.enum(SOFTWARE_STATUSES), reason: z.string().trim().max(STOP_REASON_MAX) });

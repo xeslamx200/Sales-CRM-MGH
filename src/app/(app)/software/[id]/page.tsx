@@ -1,6 +1,6 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowRight, CirclePause, CircleX, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader, Section, DetailList } from "@/components/app/page-header";
 import { StatusBadge } from "@/components/app/status-badge";
@@ -9,12 +9,15 @@ import { DeliverablesPanel, type DeliverableRow } from "@/components/software/de
 import { MeetingsPanel, type MeetingRow } from "@/components/software/meetings-panel";
 import { FilesPanel, type FileRow } from "@/components/software/files-panel";
 import { DeleteProjectButton } from "@/components/software/delete-project-button";
+import { StopProjectDialog } from "@/components/software/stop-project-dialog";
+import { ProjectStory, type StoryRow } from "@/components/software/project-story";
+import { ActivityLog, type LogRow } from "@/components/software/activity-log";
 import { getViewer, isAdminOf } from "@/server/auth/viewer";
 import { createClient } from "@/server/supabase/server";
-import { companyPeople, softwareCompanyIds, softwareTeamCompanyIds } from "@/server/software";
-import { asFileKind, asMeetingStatus, asStage, asStatus, progressOf } from "@/lib/software.ts";
+import { companyPeople, profileNames, projectContacts, softwareCompanyIds, softwareTeamCompanyIds } from "@/server/software";
+import { asFileKind, asMeetingStatus, asStage, asStatus, isStopped, progressOf, SOFTWARE_STATUS_TONE } from "@/lib/software.ts";
 import { fmt } from "@/i18n";
-import { formatDate, formatNumber } from "@/lib/format.ts";
+import { formatDate, formatDateTime, formatNumber } from "@/lib/format.ts";
 
 /** One project: client details, the stages delivered or not, and its proposal / documentation / spec files. */
 export default async function SoftwareProjectPage({ params }: PageProps<"/software/[id]">) {
@@ -25,16 +28,25 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
   if ((await softwareCompanyIds(viewer)).length === 0) notFound();
   const supabase = await createClient();
   const { data: p } = await supabase.from("software_projects")
-    .select("id, company_id, client_name, website, staff_count, whatsapp_numbers, instagram_accounts, messenger_pages, other_channels, requirements, status, owner_id, created_at")
+    .select("id, company_id, client_name, website, staff_count, whatsapp_numbers, instagram_accounts, messenger_pages, other_channels, requirements, status, owner_id, created_at, contact_id, stop_reason, stopped_at, stopped_by")
     .eq("id", id).maybeSingle();
   if (!p) notFound();
+  // switching to the other company while a project is open leaves this page: its projects are listed there
+  if (!viewer.scopeCompanyIds.includes(p.company_id)) redirect("/software");
   const isTeam = (await softwareTeamCompanyIds(viewer)).includes(p.company_id);
-  const [del, files, people, mt] = await Promise.all([
+  const [del, files, people, mt, story, events, contacts] = await Promise.all([
     supabase.from("software_deliverables").select("id, stage, title, is_delivered, delivered_at, note, sort_order").eq("project_id", id).order("sort_order"),
     supabase.from("software_files").select("id, kind, deliverable_id, title, storage_path, url, mime_type, size").eq("project_id", id).order("created_at"),
     companyPeople([p.company_id]),
     supabase.from("software_meetings").select("id, starts_at, client_tz, title, note, status").eq("project_id", id).order("starts_at"),
+    supabase.rpc("software_project_story", { p_id: id }),
+    supabase.from("software_events").select("id, kind, meta, actor_id, created_at").eq("project_id", id).order("created_at", { ascending: false }).limit(500),
+    projectContacts([p.contact_id]),
   ]);
+  const names = await profileNames([...(events.data ?? []).map((e) => e.actor_id), p.stopped_by]);
+  const storyRows: StoryRow[] = story.data ?? [];
+  const logRows: LogRow[] = (events.data ?? []).map((e) => ({ id: e.id, kind: e.kind, meta: e.meta, createdAt: e.created_at, actor: e.actor_id ? names.get(e.actor_id) ?? null : null }));
+  const contact = p.contact_id ? contacts.get(p.contact_id) ?? null : null;
   const meetings: MeetingRow[] = (mt.data ?? []).map((m) => ({ id: m.id, startsAt: m.starts_at, clientTz: m.client_tz, title: m.title, note: m.note, status: asMeetingStatus(m.status) }));
   const company = viewer.companies.find((c) => c.id === p.company_id);
   const tz = company?.timezone ?? "UTC";
@@ -54,7 +66,7 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
     <>
       <PageHeader
         title={<span dir="auto">{p.client_name}</span>}
-        description={<StatusBadge tone="info">{t.software.statuses[status]}</StatusBadge>}
+        description={<StatusBadge tone={SOFTWARE_STATUS_TONE[status]}>{t.software.statuses[status]}</StatusBadge>}
         actions={
           <>
             <Button asChild variant="outline"><Link href="/software" prefetch={false}><Back />{t.common.back}</Link></Button>
@@ -63,13 +75,31 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
               project={{
                 id: p.id, companyId: p.company_id, clientName: p.client_name, website: p.website ?? "", staffCount: p.staff_count, whatsappNumbers: p.whatsapp_numbers,
                 instagramAccounts: p.instagram_accounts, messengerPages: p.messenger_pages, otherChannels: p.other_channels ?? "", requirements: p.requirements ?? "", status, ownerId: p.owner_id,
+                contact, contactHidden: !!p.contact_id && !contact,
               }}
               trigger={<Button variant="outline"><Pencil />{t.software.editProject}</Button>}
             />
+            {isTeam && <StopProjectDialog projectId={p.id} status={status} />}
             {isAdminOf(viewer, p.company_id) && <DeleteProjectButton id={p.id} name={p.client_name} />}
           </>
         }
       />
+      {isStopped(status) && (
+        <div className={`flex gap-3 rounded-lg border p-4 ${status === "canceled" ? "border-red-200 bg-red-50 text-red-900" : "border-border bg-muted/60"}`} role="status" data-testid="software-stopped">
+          {status === "canceled" ? <CircleX className="mt-0.5 size-5 shrink-0" /> : <CirclePause className="mt-0.5 size-5 shrink-0" />}
+          <div className="min-w-0">
+            <p className="font-semibold">{status === "canceled" ? t.software.stop.bannerCanceled : t.software.stop.bannerOnHold}</p>
+            {p.stop_reason && <p className="mt-1 whitespace-pre-wrap text-sm" dir="auto">{p.stop_reason}</p>}
+            {p.stopped_at && (
+              <p className="mt-1 text-xs opacity-80">
+                {p.stopped_by && names.get(p.stopped_by)
+                  ? fmt(t.software.stop.by, { name: names.get(p.stopped_by) ?? "", date: formatDateTime(p.stopped_at, tz, locale) })
+                  : fmt(t.software.stop.byNoName, { date: formatDateTime(p.stopped_at, tz, locale) })}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <Section title={t.common.details}>
@@ -81,6 +111,7 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
               { label: t.software.messengerPages, value: formatNumber(p.messenger_pages, locale) },
               { label: t.software.otherChannels, value: p.other_channels },
               { label: t.software.owner, value: owner },
+              { label: t.software.contact, value: contact ? <Link href={`/contacts/${contact.id}`} prefetch={false} className="text-primary hover:underline" dir="auto">{contact.name || contact.phone}</Link> : null },
               { label: t.common.createdAt, value: formatDate(p.created_at, tz, locale) },
             ]} />
             {p.requirements && (
@@ -96,6 +127,10 @@ export default async function SoftwareProjectPage({ params }: PageProps<"/softwa
         <Section title={`${t.software.deliverables} — ${fmt(t.software.deliveredCount, { delivered: total.delivered, total: total.total })} (${formatNumber(total.percent, locale)}%)`}>
           <DeliverablesPanel projectId={p.id} items={items} dateLabel={dateLabel} readOnly={!isTeam} files={fileRows} />
         </Section>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        <Section title={t.software.story.title}><ProjectStory rows={storyRows} t={t} locale={locale} tz={tz} hasContact={!!p.contact_id} /></Section>
+        <Section title={t.software.log.title}><ActivityLog rows={logRows} t={t} locale={locale} tz={tz} /></Section>
       </div>
     </>
   );

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { runAction, check, type ActionResult } from "@/server/action";
 import { createClient } from "@/server/supabase/server";
 import {
-  softwareDeliverableAddSchema, softwareDeliverableSetSchema, softwareFileAddSchema, softwareIdSchema, softwareMeetingSchema, softwareMemberSchema, softwareProjectSchema, softwareTeamSchema, softwareUploadSchema,
+  softwareDeliverableAddSchema, softwareDeliverableSetSchema, softwareFileAddSchema, softwareIdSchema, softwareMeetingSchema, softwareMemberSchema, softwareProjectSchema, softwareStatusSchema, softwareTeamSchema, softwareUploadSchema,
 } from "@/schemas/software";
 import {
   addSoftwareFileServer, deleteSoftwareFileServer, deleteSoftwareProjectServer, prepareSoftwareUpload as prepareUpload, saveSoftwareProjectServer,
@@ -16,6 +16,15 @@ const refresh = (projectId?: string) => { revalidatePath("/software"); if (proje
 
 export async function saveSoftwareProject(input: z.input<typeof softwareProjectSchema>): Promise<ActionResult<{ id: string }>> {
   return runAction(softwareProjectSchema, input, async (d) => { const id = await saveSoftwareProjectServer(d); refresh(id); return { id }; });
+}
+
+/** Stop or resume a project: the database lets only the software team or a company admin do it, and wants a reason to stop. */
+export async function setSoftwareProjectStatus(input: z.input<typeof softwareStatusSchema>): Promise<ActionResult<null>> {
+  return runAction(softwareStatusSchema, input, async (d) => {
+    check(await (await createClient()).rpc("set_software_project_status", { p_id: d.id, p_status: d.status, p_reason: d.reason || null }));
+    refresh(d.id);
+    return null;
+  });
 }
 
 export async function deleteSoftwareProject(input: z.input<typeof softwareIdSchema>): Promise<ActionResult<null>> {

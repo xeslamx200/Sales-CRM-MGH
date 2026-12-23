@@ -1233,14 +1233,14 @@ isOneToOne: false
                   ]
                 },"software_projects": {
                   Row: {
-                    "id": string,"company_id": string,"client_name": string,"contact_id": string | null,"website": string | null,"staff_count": number | null,"whatsapp_numbers": number,"instagram_accounts": number,"messenger_pages": number,"other_channels": string | null,"requirements": string | null,"status": string,"owner_id": string | null,"created_by": string | null,"updated_by": string | null,"created_at": string,"updated_at": string
+                    "id": string,"company_id": string,"client_name": string,"contact_id": string | null,"website": string | null,"staff_count": number | null,"whatsapp_numbers": number,"instagram_accounts": number,"messenger_pages": number,"other_channels": string | null,"requirements": string | null,"status": string,"owner_id": string | null,"created_by": string | null,"updated_by": string | null,"created_at": string,"updated_at": string,"stop_reason": string | null,"stopped_at": string | null,"stopped_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: string,"company_id": string,"client_name": string,"contact_id"?: string | null,"website"?: string | null,"staff_count"?: number | null,"whatsapp_numbers"?: number,"instagram_accounts"?: number,"messenger_pages"?: number,"other_channels"?: string | null,"requirements"?: string | null,"status"?: string,"owner_id"?: string | null,"created_by"?: string | null,"updated_by"?: string | null,"created_at"?: string,"updated_at"?: string
+                    "id"?: string,"company_id": string,"client_name": string,"contact_id"?: string | null,"website"?: string | null,"staff_count"?: number | null,"whatsapp_numbers"?: number,"instagram_accounts"?: number,"messenger_pages"?: number,"other_channels"?: string | null,"requirements"?: string | null,"status"?: string,"owner_id"?: string | null,"created_by"?: string | null,"updated_by"?: string | null,"created_at"?: string,"updated_at"?: string,"stop_reason"?: string | null,"stopped_at"?: string | null,"stopped_by"?: string | null
                   }
                   Update: {
-                    "id"?: string,"company_id"?: string,"client_name"?: string,"contact_id"?: string | null,"website"?: string | null,"staff_count"?: number | null,"whatsapp_numbers"?: number,"instagram_accounts"?: number,"messenger_pages"?: number,"other_channels"?: string | null,"requirements"?: string | null,"status"?: string,"owner_id"?: string | null,"created_by"?: string | null,"updated_by"?: string | null,"created_at"?: string,"updated_at"?: string
+                    "id"?: string,"company_id"?: string,"client_name"?: string,"contact_id"?: string | null,"website"?: string | null,"staff_count"?: number | null,"whatsapp_numbers"?: number,"instagram_accounts"?: number,"messenger_pages"?: number,"other_channels"?: string | null,"requirements"?: string | null,"status"?: string,"owner_id"?: string | null,"created_by"?: string | null,"updated_by"?: string | null,"created_at"?: string,"updated_at"?: string,"stop_reason"?: string | null,"stopped_at"?: string | null,"stopped_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -1337,6 +1337,26 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "software_meetings_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "software_projects"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"software_events": {
+                  Row: {
+                    "id": string,"project_id": string,"company_id": string,"actor_id": string | null,"kind": string,"meta": Json,"created_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"project_id": string,"company_id": string,"actor_id"?: string | null,"kind": string,"meta"?: Json,"created_at"?: string
+                  }
+                  Update: {
+                    "id"?: string,"project_id"?: string,"company_id"?: string,"actor_id"?: string | null,"kind"?: string,"meta"?: Json,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "software_events_project_id_fkey"
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "software_projects"
@@ -1985,6 +2005,12 @@ isOneToOne: false
                            },
 "delete_software_meeting":
 { Args: { "p_id": string }; Returns: undefined
+                           },
+"set_software_project_status":
+{ Args: { "p_id": string,"p_status": string,"p_reason"?: string | null }; Returns: undefined
+                           },
+"software_project_story":
+{ Args: { "p_id": string }; Returns: { at: string; kind: string; title: string | null; detail: string | null; stage: string | null; actor: string | null }[]
                            },
 "set_mcp_member":
 { Args: { "p_company_id": string,"p_enabled": boolean,"p_user_id": string }; Returns: undefined

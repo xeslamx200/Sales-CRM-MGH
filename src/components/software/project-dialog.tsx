@@ -8,13 +8,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useI18n } from "@/components/i18n-provider";
+import { ContactField } from "@/components/software/contact-field";
+import type { CallContact } from "@/actions/calls";
 import { saveSoftwareProject } from "@/actions/software";
-import { SOFTWARE_STATUSES, type SoftwareStatus } from "@/lib/software.ts";
+import { SOFTWARE_STATUSES, isStopped, type SoftwareStatus } from "@/lib/software.ts";
 
 export type Person = { id: string; name: string; companyId: string };
 export type EditableProject = {
   id: string; companyId: string; clientName: string; website: string; staffCount: number | null; whatsappNumbers: number; instagramAccounts: number;
   messengerPages: number; otherChannels: string; requirements: string; status: SoftwareStatus; ownerId: string | null;
+  /** The linked CRM contact; `hidden` when it exists but this person may not see it (it is then kept as it is). */
+  contact: CallContact | null; contactHidden?: boolean;
 };
 const NONE = "__none__";
 
@@ -54,6 +58,8 @@ function Form({ companies, people, project, onDone }: { companies: { value: stri
   const [requirements, setRequirements] = useState(project?.requirements ?? "");
   const [status, setStatus] = useState<SoftwareStatus>(project?.status ?? "new");
   const [ownerId, setOwnerId] = useState<string>(project?.ownerId ?? NONE);
+  const [contact, setContact] = useState<CallContact | null>(project?.contact ?? null);
+  const [contactChanged, setContactChanged] = useState(false);
   const [saving, start] = useTransition();
   const owners = people.filter((p) => p.companyId === companyId);
 
@@ -61,6 +67,7 @@ function Form({ companies, people, project, onDone }: { companies: { value: stri
     const res = await saveSoftwareProject({
       id: project?.id ?? null, companyId, clientName, website, staffCount: numOrNull(staff), whatsappNumbers: num(wa), instagramAccounts: num(ig),
       messengerPages: num(ms), otherChannels: other, requirements, status, ownerId: ownerId === NONE ? null : ownerId,
+      ...(contactChanged || !project ? { contactId: contact?.id ?? null } : {}),
     });
     if (!res.ok) { toast.error(res.error); return; }
     toast.success(t.common.saved);
@@ -79,7 +86,7 @@ function Form({ companies, people, project, onDone }: { companies: { value: stri
         {companies.length > 1 && !project && (
           <div className="flex flex-col gap-1.5 sm:col-span-2">
             <Label htmlFor="sw-company">{t.common.company}</Label>
-            <Select value={companyId} onValueChange={(v) => { setCompanyId(v); setOwnerId(NONE); }}>
+            <Select value={companyId} onValueChange={(v) => { setCompanyId(v); setOwnerId(NONE); setContact(null); }}>
               <SelectTrigger id="sw-company" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>{companies.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
             </Select>
@@ -103,10 +110,12 @@ function Form({ companies, people, project, onDone }: { companies: { value: stri
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="sw-status">{t.software.status}</Label>
-          <Select value={status} onValueChange={(v) => setStatus(v as SoftwareStatus)} disabled={saving}>
+          {/* Stopping and resuming have their own button (team and admins only), so the form offers the working statuses only. */}
+          <Select value={status} onValueChange={(v) => setStatus(v as SoftwareStatus)} disabled={saving || isStopped(status)}>
             <SelectTrigger id="sw-status" className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>{SOFTWARE_STATUSES.map((s) => <SelectItem key={s} value={s}>{t.software.statuses[s]}</SelectItem>)}</SelectContent>
+            <SelectContent>{SOFTWARE_STATUSES.filter((s) => !isStopped(s) || s === status).map((s) => <SelectItem key={s} value={s}>{t.software.statuses[s]}</SelectItem>)}</SelectContent>
           </Select>
+          {isStopped(status) && <p className="text-xs text-muted-foreground">{t.software.stop.lockedStatus}</p>}
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="sw-owner">{t.software.owner}</Label>
@@ -117,6 +126,13 @@ function Form({ companies, people, project, onDone }: { companies: { value: stri
               {owners.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
             </SelectContent>
           </Select>
+        </div>
+        <div className="relative flex flex-col gap-1.5 sm:col-span-2">
+          <Label htmlFor="sw-contact">{t.software.contact}</Label>
+          {project?.contactHidden && !contactChanged
+            ? <p className="rounded-lg border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">{t.software.contactHidden}</p>
+            : <ContactField id="sw-contact" companyId={companyId} value={contact} onChange={(c) => { setContact(c); setContactChanged(true); }} disabled={saving} />}
+          <p className="text-[11px] text-muted-foreground">{t.software.contactHint}</p>
         </div>
         <div className="flex flex-col gap-1.5 sm:col-span-2">
           <Label htmlFor="sw-req">{t.software.requirements}</Label>

@@ -3,6 +3,15 @@ export const SOFTWARE_STAGES = ["proposal", "documentation", "design", "developm
 export type SoftwareStage = (typeof SOFTWARE_STAGES)[number];
 export const SOFTWARE_STATUSES = ["new", "proposal_sent", "in_progress", "delivered", "on_hold", "canceled"] as const;
 export type SoftwareStatus = (typeof SOFTWARE_STATUSES)[number];
+/** A stopped project (paused or the client walked away): only the software team or a company admin moves a project into or out of these. */
+export const STOP_STATUSES = ["on_hold", "canceled"] as const;
+export type StopStatus = (typeof STOP_STATUSES)[number];
+export const isStopped = (s: string): s is StopStatus => (STOP_STATUSES as readonly string[]).includes(s);
+export const STOP_REASON_MAX = 1000;
+/** Badge colours per status (a canceled project reads red, a paused one grey). */
+export const SOFTWARE_STATUS_TONE: Record<SoftwareStatus, "info" | "primary" | "warning" | "success" | "neutral" | "danger"> = {
+  new: "info", proposal_sent: "primary", in_progress: "warning", delivered: "success", on_hold: "neutral", canceled: "danger",
+};
 export const SOFTWARE_FILE_KINDS = ["proposal", "documentation", "spec", "other"] as const;
 export type SoftwareFileKind = (typeof SOFTWARE_FILE_KINDS)[number];
 
