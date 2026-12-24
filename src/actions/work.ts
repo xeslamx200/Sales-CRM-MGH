@@ -46,7 +46,8 @@ export async function createTask(input: z.input<typeof taskCreateSchema>): Promi
     requireAdminToAssignOthers(viewer, d.companyId, d.assignedTo);
     const row = {
       company_id: d.companyId, title: d.title, description: d.description,
-      due_at: localToUtc(d.dueAt, companyTz(viewer, d.companyId)),
+      // left empty, the task is dated when it is added, so it shows on that day in every by-date view
+      due_at: localToUtc(d.dueAt, companyTz(viewer, d.companyId)) ?? new Date().toISOString(),
       priority: d.priority, assigned_to: d.assignedTo ?? viewer.id,
       lead_id: d.leadId, contact_id: d.contactId,
     } as TablesInsert<"tasks">; // created_by is set by the database

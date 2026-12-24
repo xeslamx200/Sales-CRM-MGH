@@ -284,6 +284,7 @@ export const ar = {
     outcome: "النتيجة",
     newTask: "مهمة جديدة",
     dueAt: "موعد الاستحقاق",
+    dueAtEmptyHint: "لو سبته فاضي، هيتحط وقت إضافة التاسك.",
     assignee: "المكلَّف",
     complete: "إنجاز",
     completeTask: "إنجاز المهمة",

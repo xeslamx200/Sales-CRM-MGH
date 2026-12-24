@@ -91,7 +91,9 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   if (text) q = q.or(`title.ilike.*${text}*,description.ilike.*${text}*`);
   if (prio) q = q.eq("priority", prio);
   if (openStatus) q = q.eq("status", openStatus);
-  if (onBounds) q = view === "completed" ? q.gte("completed_at", onBounds.start).lt("completed_at", onBounds.end) : q.gte("due_at", onBounds.start).lt("due_at", onBounds.end);
+  if (onBounds) q = view === "completed" ? q.gte("completed_at", onBounds.start).lt("completed_at", onBounds.end)
+    // a task with no due date belongs to the day it was added
+    : q.or(`and(due_at.gte.${onBounds.start},due_at.lt.${onBounds.end}),and(due_at.is.null,created_at.gte.${onBounds.start},created_at.lt.${onBounds.end})`);
   const dayScope = bounds ? { companyIds: comp ? [comp] : viewer.scopeCompanyIds, bounds, person } : null;
   const dueP = dayScope && by === "due" ? loadDueDay(supabase, dayScope) : null;
   const dayP = dayScope && by !== "due" ? loadTaskDay(supabase, dayScope) : null;

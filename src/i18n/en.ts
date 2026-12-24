@@ -286,6 +286,7 @@ export const en: Dictionary = {
     outcome: "Outcome",
     newTask: "New task",
     dueAt: "Due",
+    dueAtEmptyHint: "Left empty, it is set to the time the task is added.",
     assignee: "Assignee",
     complete: "Complete",
     completeTask: "Complete task",

@@ -178,7 +178,7 @@ function TaskForm({
         {companies && companies.length > 1 && <SelectField control={form.control} name="companyId" label={t.common.company} options={companies} />}
         <TextField control={form.control} name="title" label={t.common.title} />
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField control={form.control} name="dueAt" type="datetime-local" label={t.records.dueAt} dir="ltr" />
+          <TextField control={form.control} name="dueAt" type="datetime-local" label={t.records.dueAt} dir="ltr" description={t.records.dueAtEmptyHint} />
           <SelectField control={form.control} name="priority" label={t.leads.priority}
             options={E.priority_level.map((p) => ({ value: p, label: t.enums.priority[p] }))} />
           {canAssign && (

@@ -71,7 +71,7 @@ export function validDay(s: string | null | undefined): string | null {
 }
 
 /** The other way to read a day: the tasks DUE that day (the date the person gave the task), whenever they were typed in or finished. */
-export type DueTaskRow = { status: DayTaskRow["status"]; due_at: string | null; assigned_to: string | null };
+export type DueTaskRow = { status: DayTaskRow["status"]; due_at: string | null; assigned_to: string | null; created_at?: string | null };
 
 export type PersonDue = {
   userId: string;   // "" = assigned to nobody
@@ -79,7 +79,8 @@ export type PersonDue = {
 };
 export type DueSummary = Omit<PersonDue, "userId"> & { people: PersonDue[] };
 
-export const dueInDay = (r: Pick<DueTaskRow, "due_at">, b: DayBounds) => inDay(r.due_at, b);
+/** A task with no due date counts on the day it was added (people log the day's work without picking a date). */
+export const dueInDay = (r: Pick<DueTaskRow, "due_at" | "created_at">, b: DayBounds) => inDay(r.due_at ?? r.created_at, b);
 
 export function summarizeDue(rows: DueTaskRow[], b: DayBounds, onlyUser?: string | null): DueSummary {
   const by = new Map<string, PersonDue>();

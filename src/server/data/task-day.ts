@@ -24,7 +24,10 @@ export async function loadTaskDay(supabase: ServerClient, o: { companyIds: strin
 
 /** Every task the viewer may read that is DUE in the day (optionally only the ones assigned to one person). */
 export async function loadDueDay(supabase: ServerClient, o: { companyIds: string[]; bounds: DayBounds; person?: string | null }) {
-  let q = supabase.from("tasks").select(DAY_TASK_SELECT).in("company_id", o.companyIds).gte("due_at", o.bounds.start).lt("due_at", o.bounds.end);
+  // dated in the day, or (no date) added in the day
+  const { start, end } = o.bounds;
+  let q = supabase.from("tasks").select(DAY_TASK_SELECT).in("company_id", o.companyIds)
+    .or(`and(due_at.gte.${start},due_at.lt.${end}),and(due_at.is.null,created_at.gte.${start},created_at.lt.${end})`);
   if (o.person) q = q.eq("assigned_to", o.person);
   const { data, error } = await q.order("due_at", { ascending: true }).limit(LIMIT);
   if (error) throw error;

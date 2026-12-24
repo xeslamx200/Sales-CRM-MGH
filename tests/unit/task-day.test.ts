@@ -58,3 +58,13 @@ test("by due date: tasks count on the day they are dated, per assignee, whenever
   assert.deepEqual(s.people.map((p) => [p.userId, p.total]), [["a", 2], ["", 1]]);
   assert.equal(summarizeDue([{ status: "open", due_at: due, assigned_to: "a" }], b, "z").total, 0);
 });
+
+test("by due date: a task with no due date counts on the day it was added", () => {
+  const b = { start: "2026-12-14T00:00:00.000Z", end: "2026-12-15T00:00:00.000Z" };
+  const s = summarizeDue([
+    { status: "completed", due_at: null, created_at: "2026-12-14T20:36:00.000Z", assigned_to: "r" },
+    { status: "completed", due_at: null, created_at: "2026-12-15T08:00:00.000Z", assigned_to: "r" },
+    { status: "completed", due_at: "2026-12-13T10:00:00.000Z", created_at: "2026-12-14T09:00:00.000Z", assigned_to: "r" },
+  ], b);
+  assert.equal(s.total, 1);
+});
