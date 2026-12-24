@@ -10,6 +10,7 @@ import { getBranding, logoUrl } from "@/server/branding";
 import { BrandingForm } from "./branding-form";
 import { PeopleSection, type PersonAccount } from "./people-section";
 import { RolesSection, type BuiltinRoleRow, type RoleRow } from "./roles-section";
+import { McpSection, type McpPerson } from "./mcp-section";
 import { parseDenied, parseGrants } from "@/lib/permissions";
 import { ApproversForm, ExclusionRow, TargetCurrencyForm, TargetDefaultRow, UiSettingsForm, type PersonRow } from "./settings-forms";
 
@@ -22,7 +23,7 @@ export default async function CompanySettingsPage() {
   const c = t.companySettings;
   const supabase = await createClient();
 
-  const [members, policy, approvers, defaults, cur, rates, exclusions, ui, brand, allMembers, teamRows, phoneRows, roleRows, builtinRows] = await Promise.all([
+  const [members, policy, approvers, defaults, cur, rates, exclusions, ui, brand, allMembers, teamRows, phoneRows, roleRows, builtinRows, mcpRows] = await Promise.all([
     listMembers(supabase, [company.id], { activeOnly: true }),
     supabase.from("payment_approval_policy").select("company_id").eq("company_id", company.id).maybeSingle(),
     supabase.from("payment_approvers").select("user_id").eq("company_id", company.id),
@@ -34,11 +35,12 @@ export default async function CompanySettingsPage() {
     getBranding(supabase, company.id),
     listMembers(supabase, [company.id]),
     supabase.from("teams").select("id, name").eq("company_id", company.id).order("name"),
-    supabase.from("company_memberships").select("user_id, custom_role_id, profile:profiles!company_memberships_user_id_fkey(phone)").eq("company_id", company.id),
+    supabase.from("company_memberships").select("user_id, custom_role_id, profile:profiles!company_memberships_user_id_fkey(phone, is_super_admin)").eq("company_id", company.id),
     supabase.from("company_roles").select("id, name, base_role, hidden_nav, permissions").eq("company_id", company.id).order("name"),
     supabase.from("company_builtin_roles").select("role, hidden_nav, permissions").eq("company_id", company.id),
+    supabase.from("mcp_members").select("user_id").eq("company_id", company.id),
   ]);
-  for (const r of [policy, approvers, defaults, exclusions, roleRows, builtinRows]) if (r.error) throw r.error;
+  for (const r of [policy, approvers, defaults, exclusions, roleRows, builtinRows, mcpRows]) if (r.error) throw r.error;
   const phoneOf = new Map((phoneRows.data ?? []).map((x) => [x.user_id, x.profile?.phone ?? null]));
   const customRoleOf = new Map((phoneRows.data ?? []).map((x) => [x.user_id, x.custom_role_id]));
   const roleNameOf = new Map((roleRows.data ?? []).map((r) => [r.id, r.name]));
@@ -55,6 +57,13 @@ export default async function CompanySettingsPage() {
     members: (phoneRows.data ?? []).filter((x) => x.custom_role_id === r.id).length,
   }));
 
+  // the connector lets managers in by themselves (company admin / sales manager without a custom role, or a super admin); others are listed by hand
+  const superOf = new Map((phoneRows.data ?? []).map((x) => [x.user_id, x.profile?.is_super_admin ?? false]));
+  const mcpListed = new Set((mcpRows.data ?? []).map((x) => x.user_id));
+  const mcpPeople: McpPerson[] = accounts.filter((a) => a.active).map((a) => ({
+    userId: a.userId, name: a.name, role: a.customRoleName ?? t.enums.role[a.role], listed: mcpListed.has(a.userId),
+    automatic: (superOf.get(a.userId) ?? false) || ((a.role === "company_admin" || a.role === "sales_manager") && !a.customRoleId),
+  })).sort((x, y) => Number(y.automatic) - Number(x.automatic) || Number(y.listed) - Number(x.listed) || x.name.localeCompare(y.name));
   const person = (m: (typeof members)[number]): PersonRow => ({ userId: m.userId, name: m.fullName, role: t.enums.role[m.role] });
   const everyone = members.map(person);
   const managers = members.filter((m) => m.role === "company_admin" || m.role === "sales_manager").map(person);
@@ -86,6 +95,9 @@ export default async function CompanySettingsPage() {
       </Section>
       <Section title={t.roles.title}>
         <RolesSection companyId={company.id} roles={roleList} builtins={builtinList} />
+      </Section>
+      <Section title={c.mcpTitle}>
+        <McpSection companyId={company.id} people={mcpPeople} />
       </Section>
       <Section title={c.approversTitle}>
         <div className="p-4">

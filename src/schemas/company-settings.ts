@@ -39,3 +39,7 @@ export const uiSettingsSchema = z.object({
   hiddenWidgets: z.array(z.enum(HIDEABLE_WIDGETS)).default([]),
 });
 export type UiSettingsInput = z.input<typeof uiSettingsSchema>;
+
+/** Let one person reach the company through the Claude connector (MCP), or take it back. */
+export const mcpMemberSchema = z.object({ companyId: z.uuid(), userId: z.uuid(), enabled: z.boolean() });
+export type McpMemberInput = z.input<typeof mcpMemberSchema>;

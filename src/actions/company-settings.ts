@@ -3,8 +3,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/server/supabase/server";
 import { check, runAction, type ActionResult } from "@/server/action";
 import {
-  approversSchema, companyOnlySchema, exclusionSchema, targetCurrencySchema, targetDefaultSchema, uiSettingsSchema,
-  type ApproversInput, type CompanyOnlyInput, type ExclusionInput, type TargetCurrencyInput, type TargetDefaultInput, type UiSettingsInput,
+  approversSchema, companyOnlySchema, exclusionSchema, mcpMemberSchema, targetCurrencySchema, targetDefaultSchema, uiSettingsSchema,
+  type ApproversInput, type CompanyOnlyInput, type ExclusionInput, type McpMemberInput, type TargetCurrencyInput, type TargetDefaultInput, type UiSettingsInput,
 } from "@/schemas/company-settings";
 
 // Company admins only. Every rule is enforced (and audited) by the database function; these actions only validate the shape of the input.
@@ -76,6 +76,15 @@ export async function saveUiSettings(input: UiSettingsInput): Promise<ActionResu
     const supabase = await createClient();
     check(await supabase.rpc("set_company_ui_settings_v2", { p_company_id: d.companyId, p_hidden_nav: d.hiddenNav, p_dashboard_mode: d.dashboardMode, p_hidden_widgets: d.hiddenWidgets }));
     refresh();
+    return null;
+  });
+}
+
+/** Add a person to (or remove them from) the people who reach this company through Claude; managers are in without being listed. */
+export async function setMcpMember(input: McpMemberInput): Promise<ActionResult<null>> {
+  return runAction(mcpMemberSchema, input, async (d) => {
+    check(await (await createClient()).rpc("set_mcp_member", { p_company_id: d.companyId, p_user_id: d.userId, p_enabled: d.enabled }));
+    revalidatePath("/admin/settings");
     return null;
   });
 }
