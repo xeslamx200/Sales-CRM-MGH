@@ -6,6 +6,7 @@ export const WORKSHOP_COUNTRIES = [
   { code: "KW", currency: "KWD", ar: "الكويت", en: "Kuwait" },
   { code: "AE", currency: "AED", ar: "الإمارات", en: "UAE" },
   { code: "OM", currency: "OMR", ar: "عُمان", en: "Oman" },
+  { code: "JO", currency: "JOD", ar: "الأردن", en: "Jordan" },
   { code: "EG", currency: "EGP", ar: "مصر", en: "Egypt" },
 ] as const;
 export const WORKSHOP_CURRENCIES = [...new Set(WORKSHOP_COUNTRIES.map((c) => c.currency)), "USD"] as string[];

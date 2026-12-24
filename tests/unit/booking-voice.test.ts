@@ -5,6 +5,7 @@ import { matchGroup, normalizeAr, parseBookingSpeech, readNumber } from "../../s
 const countries = [
   { code: "QA", ar: "قطر", en: "Qatar" }, { code: "SA", ar: "السعودية", en: "Saudi Arabia" }, { code: "BH", ar: "البحرين", en: "Bahrain" },
   { code: "KW", ar: "الكويت", en: "Kuwait" }, { code: "AE", ar: "الإمارات", en: "UAE" }, { code: "OM", ar: "عُمان", en: "Oman" }, { code: "EG", ar: "مصر", en: "Egypt" },
+  { code: "JO", ar: "الأردن", en: "Jordan" },
 ];
 const workshops = [
   { id: "w1", name: "كلود للأعمال / Claude for Business" },
@@ -99,4 +100,9 @@ test("normalisation makes Arabic spellings comparable", () => {
   assert.equal(normalizeAr("أَحْمَد"), normalizeAr("احمد"));
   assert.equal(normalizeAr("مدرسة"), normalizeAr("مدرسه"));
   assert.equal(normalizeAr("١٢٣"), "123");
+});
+
+test("country: Jordan is recognised, and Oman stays Oman", () => {
+  assert.equal(parseBookingSpeech("احجز لأحمد في إدارة الوقت من الأردن", ctx).country, "JO");
+  assert.equal(parseBookingSpeech("احجز لأحمد في إدارة الوقت من عمان", ctx).country, "OM");
 });

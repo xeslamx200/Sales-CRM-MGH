@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PAYMENT_CURRENCIES } from "../lib/fx.ts";
+import { PHONE_COUNTRY_CODES } from "../lib/phone.ts";
 
 const isoDate = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().or(z.literal("").transform(() => null));
 const text = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => (v ? v : null));
@@ -33,6 +34,8 @@ export function buildPaymentSchema(m: PaymentMessages) {
     contactId: z.union([z.uuid(), z.literal(""), z.null()]).optional().transform((v) => (v ? v : null)),
     newName: text(200),
     newPhone: text(30),
+    /** The country a local number ("07…") belongs to; left out = the company's own country. */
+    newPhoneCountry: z.enum(PHONE_COUNTRY_CODES).optional(),
     amount,
     currency: z.enum(PAYMENT_CURRENCIES),
     kind: z.enum(["partial", "full"]),

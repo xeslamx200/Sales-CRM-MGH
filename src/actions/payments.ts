@@ -56,7 +56,7 @@ export async function savePayment(input: PaymentInput): Promise<ActionResult<{ p
     let contactId = d.contactId;
     if (!contactId) {
       const { data: company } = await supabase.from("companies").select("timezone").eq("id", off.company_id).maybeSingle();
-      const phone = normalizePhone(d.newPhone, countryCodeFor(company?.timezone));
+      const phone = normalizePhone(d.newPhone, d.newPhoneCountry ?? countryCodeFor(company?.timezone));
       if (!phone.ok) throw new AppError("phone.invalid");
       const [r] = must(await supabase.rpc("find_or_create_contact", {
         p_company_id: off.company_id, p_full_name: d.newName ?? "", p_phone_e164: phone.e164,

@@ -255,7 +255,7 @@ export const en: Dictionary = {
     empty: "No matching leads.",
     emptyHint: "Add a new lead or import a CSV file.",
     contactName: "Contact name",
-    phoneHint: "Local numbers are treated as Qatari (+974).",
+    phoneHint: "Pick the number's country, then type it as is (e.g. 07… for Jordan). Typed with + or 00, it keeps that code.",
     titleHint: "Defaults to the contact name.",
     ownerHint: "You can assign it to yourself; assigning others is for managers.",
     source: "Source",

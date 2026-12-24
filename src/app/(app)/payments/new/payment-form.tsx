@@ -18,8 +18,9 @@ import { egpPreview, FX_SOURCE_NAME, PAYMENT_CURRENCIES, rateFor, workshopBalanc
 import { formatCurrency, formatNumber } from "@/lib/format.ts";
 import { fmt } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { PHONE_COUNTRIES, type PhoneCountryCode } from "@/lib/phone.ts";
 
-export type WorkshopOption = { id: string; companyId: string; name: string; label: string; priceEgp: number | null };
+export type WorkshopOption = { id: string; companyId: string; name: string; label: string; priceEgp: number | null; phoneCountry: PhoneCountryCode };
 
 /** Payment form: workshop -> customer (search or add) -> amount/currency (EGP total preview) -> type -> date -> proof image. */
 export function PaymentForm({ workshops, rates, today }: { workshops: WorkshopOption[]; rates: RateTable; today: string }) {
@@ -58,7 +59,7 @@ export function PaymentForm({ workshops, rates, today }: { workshops: WorkshopOp
 
   const { form, submit, pending } = useActionForm({
     schema,
-    defaultValues: { offeringId: "", contactId: "", newName: "", newPhone: "", amount: "", currency: "EGP" as const, kind: "partial" as const, paidOn: today, note: "" },
+    defaultValues: { offeringId: "", contactId: "", newName: "", newPhone: "", newPhoneCountry: undefined as PhoneCountryCode | undefined, amount: "", currency: "EGP" as const, kind: "partial" as const, paidOn: today, note: "" },
     action,
     successMessage: t.payments.saved,
     onSuccess: () => { router.push("/payments"); router.refresh(); },
@@ -68,6 +69,10 @@ export function PaymentForm({ workshops, rates, today }: { workshops: WorkshopOp
   const currency = (form.watch("currency") as string) || "EGP";
   const amountText = String(form.watch("amount") ?? "");
   const workshop = workshops.find((w) => w.id === offeringId) ?? null;
+  // a local number is read in the workshop company's country unless the person picks another (Jordan, Saudi Arabia, …)
+  useEffect(() => {
+    if (workshop && !form.getFieldState("newPhoneCountry").isDirty) form.setValue("newPhoneCountry", workshop.phoneCountry);
+  }, [workshop, form]);
   const pickedHit = picked && workshop && picked.companyId === workshop.companyId ? picked.hit : null;
   const contactId = pickedHit?.id ?? "";
 
@@ -162,7 +167,11 @@ export function PaymentForm({ workshops, rates, today }: { workshops: WorkshopOp
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <TextField control={form.control} name="newName" label={t.payments.fullName} autoComplete="off" />
-              <TextField control={form.control} name="newPhone" label={t.payments.phone} type="tel" description={t.payments.phoneHint} autoComplete="off" />
+              <div className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] items-start gap-2">
+                <SelectField control={form.control} name="newPhoneCountry" label={t.calls.countryCode}
+                  options={PHONE_COUNTRIES.map((c) => ({ value: c.code, label: `${locale === "ar" ? c.ar : c.en} +${c.code}` }))} />
+                <TextField control={form.control} name="newPhone" label={t.payments.phone} type="tel" description={t.payments.phoneHint} autoComplete="off" />
+              </div>
             </div>
           )}
           {errors.contactId && <FieldError errors={[errors.contactId]} />}

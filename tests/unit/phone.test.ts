@@ -57,3 +57,8 @@ test("every pickable country code is digits only and the company default is one 
   assert.equal(defaultCountryCodeFor("Africa/Cairo"), "20");
   assert.equal(defaultCountryCodeFor("Asia/Qatar"), "974");
 });
+
+test("a local Jordanian number with the Jordan code picked", () => {
+  assert.deepEqual(normalizePhone("0791234567", "962"), { ok: true, e164: "+962791234567" });
+  assert.deepEqual(normalizePhone("+962 79 123 4567", "974"), { ok: true, e164: "+962791234567" });
+});

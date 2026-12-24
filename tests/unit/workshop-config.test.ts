@@ -38,7 +38,8 @@ test("group schema: text sessions become a sorted list; capacity is a positive w
 });
 
 test("country list: the owner's countries (and the GCC set) with their currencies", () => {
-  assert.deepEqual(WORKSHOP_COUNTRIES.map((c) => `${c.code}:${c.currency}`), ["QA:QAR", "SA:SAR", "BH:BHD", "KW:KWD", "AE:AED", "OM:OMR", "EG:EGP"]);
+  assert.deepEqual(WORKSHOP_COUNTRIES.map((c) => `${c.code}:${c.currency}`), ["QA:QAR", "SA:SAR", "BH:BHD", "KW:KWD", "AE:AED", "OM:OMR", "JO:JOD", "EG:EGP"]);
+  assert.equal(countryName("JO", "ar"), "الأردن");
   assert.equal(countryName("QA", "en"), "Qatar");
   assert.equal(countryName("ZZ", "ar"), "ZZ");
 });

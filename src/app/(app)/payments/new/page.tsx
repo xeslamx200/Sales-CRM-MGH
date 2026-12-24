@@ -8,6 +8,7 @@ import { currentRates } from "@/server/fx";
 import { todayBounds } from "@/server/crm";
 import { Wallet } from "lucide-react";
 import { PaymentForm, type WorkshopOption } from "./payment-form";
+import { defaultCountryCodeFor } from "@/lib/phone.ts";
 
 /** Record a payment: the customer, the workshop booked, the amount in any currency (EGP total preview) and the proof image. */
 export default async function NewPaymentPage() {
@@ -22,6 +23,7 @@ export default async function NewPaymentPage() {
   const workshops: WorkshopOption[] = (data ?? []).map((o) => ({
     id: o.id, companyId: o.company_id, name: o.name, priceEgp: o.price_egp == null ? null : Number(o.price_egp),
     label: multi ? `${o.name} · ${names.get(o.company_id) ?? ""}` : o.name,
+    phoneCountry: defaultCountryCodeFor(viewer.companies.find((c) => c.id === o.company_id)?.timezone),
   }));
   const tz = viewer.activeCompany?.timezone ?? viewer.companies[0]?.timezone ?? "UTC";
   const { table } = await currentRates();
